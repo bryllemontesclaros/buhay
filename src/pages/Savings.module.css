@@ -13,13 +13,12 @@
 /* 1. COMMAND ACTION BAR */
 .commandBar {
   background: var(--surface);
-  border: 1px solid var(--border2);
-  border-radius: var(--radius-card, 16px);
-  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  gap: 12px;
 }
 
 .commandMetrics {

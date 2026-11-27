@@ -271,26 +271,36 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
 
 
   return (
-    <div className={styles.wrap}>
-      <div className={styles.sectionLabel}>Entry type</div>
-      <div className={styles.typeRow}>
+    <div
+      className={styles.wrap}
+      onKeyDown={e => {
+        if (e.key === 'Escape' && onClose) {
+          e.preventDefault()
+          onClose()
+        }
+      }}
+    >
+      {/* 1. FAST TYPE SEGMENT */}
+      <div className={styles.typeRow} role="tablist" aria-label="Transaction type">
         <button
+          type="button"
           className={`${styles.typeTab} ${!isIncome ? styles.typeTabExpense : ''}`}
           onClick={() => switchType('expense')}
           aria-pressed={!isIncome}
         >
-          − Expense
+          Expense
         </button>
         <button
+          type="button"
           className={`${styles.typeTab} ${isIncome ? styles.typeTabIncome : ''}`}
           onClick={() => switchType('income')}
           aria-pressed={isIncome}
         >
-          + Income
+          Income
         </button>
       </div>
 
-      <div className={styles.sectionLabel}>Amount</div>
+      {/* 2. HERO AMOUNT INPUT */}
       <div className={styles.amountDisplay} style={{ color, borderColor: color, background: bgColor }}>
         <span className={styles.currencySign}>{s}</span>
         <input
@@ -301,23 +311,58 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
           placeholder="0"
           value={amount}
           onChange={handleAmountChange}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && amount && Number.parseFloat(amount) > 0) {
+              e.preventDefault()
+              handleSave()
+            }
+          }}
           autoFocus
         />
       </div>
-      <div className={styles.sectionLabel}>Details</div>
+
+      {/* 3. PRIMARY NOTE / DESCRIPTION INPUT */}
       <div className={styles.descRow}>
         <input
           className={styles.descInput}
-          placeholder="Name"
+          placeholder={isIncome ? 'What was this income? (e.g. Salary, Client payment)' : 'What did you buy? (e.g. Groceries, Lunch, Gas)'}
           value={desc}
           onChange={e => {
             setDesc(e.target.value)
             setDescTouched(true)
             setError('')
           }}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && amount && Number.parseFloat(amount) > 0) {
+              e.preventDefault()
+              handleSave()
+            }
+          }}
         />
       </div>
 
+      {/* 4. FAST 1-TAP CATEGORY PRESETS */}
+      {visibleQuickPresets.length > 0 && (
+        <div className={styles.quickPresetSection}>
+          <div className={styles.quickCats}>
+            {visibleQuickPresets.map(preset => {
+              const active = presetKey === preset.key || (!presetKey && desc === preset.label)
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  className={`${styles.quickCat} ${active ? styles.quickCatActive : ''}`}
+                  onClick={() => applyPresetSelection(preset.key)}
+                >
+                  <span>{preset.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 5. PRIMARY ATTRIBUTES (DATE & ACCOUNT) */}
       <div className={styles.metaGrid}>
         <label className={styles.metaField}>
           <span className={styles.fieldLabel}>Date</span>
@@ -373,12 +418,37 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
         )}
       </div>
 
+      {/* 6. SECONDARY ATTRIBUTES (PROGRESSIVE DISCLOSURE) */}
       <details className={styles.advancedBox}>
         <summary className={styles.advancedSummary}>
-          <span>More options</span>
-          <small>Payment status and recurrence</small>
+          <span>Category & Extra Details</span>
+          <small>{cat || 'Auto-categorized'}</small>
         </summary>
         <div className={styles.advancedGrid}>
+          <label className={styles.metaField}>
+            <span className={styles.fieldLabel}>Category</span>
+            <select
+              className={styles.fieldControl}
+              value={cat}
+              onChange={handleCategoryChange}
+            >
+              {categories.map(c => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.metaField}>
+            <span className={styles.fieldLabel}>Subcategory</span>
+            <select
+              className={styles.fieldControl}
+              value={subcat}
+              onChange={handleSubcategoryChange}
+            >
+              {subcategories.map(sc => (
+                <option key={sc} value={sc}>{sc}</option>
+              ))}
+            </select>
+          </label>
           <label className={styles.metaField}>
             <span className={styles.fieldLabel}>Payment status</span>
             <select
@@ -393,7 +463,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
               <option value="unpaid">Unpaid</option>
             </select>
           </label>
-          <label className={`${styles.metaField} ${styles.metaFieldFull}`}>
+          <label className={styles.metaField}>
             <span className={styles.fieldLabel}>Recurrence</span>
             <select
               className={styles.fieldControl}
@@ -409,27 +479,13 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
         </div>
       </details>
 
+      {error && <div className={styles.formError} role="alert">{error}</div>}
 
-      {error && <div className={styles.formError}>{error}</div>}
-
-      {/* NUMPAD */}
-      <div className={styles.numpad}>
-        {[7,8,9,'C',4,5,6,'⌫',1,2,3,'.',0,'00',''].map((k, i) => (
-          k === '' ? <div key={i} /> :
-          <button
-            key={i}
-            className={`${styles.numKey} ${k === 'C' ? styles.numKeyClear : ''} ${k === '⌫' ? styles.numKeyBack : ''}`}
-            onClick={() => numPress(k)}
-          >
-            {k}
-          </button>
-        ))}
-      </div>
-
+      {/* 7. FAST SAVE DOCK */}
       <div className={styles.saveDock}>
         <button
           className={styles.saveBtn}
-          style={{ background: done ? 'var(--accent)' : color, color: isIncome || done ? '#0a0a0f' : '#fff' }}
+          style={{ background: done ? 'var(--accent)' : color, color: isIncome || done ? 'var(--accent-contrast, #09090b)' : '#ffffff' }}
           onClick={handleSave}
           disabled={done || saving || !entryDate || !amount || Number.parseFloat(amount) <= 0}
         >

@@ -90,14 +90,12 @@
 }
 
 .dayPanel {
-  border-radius: 24px 24px 0 0;
-  background: color-mix(in srgb, var(--surface) 96%, var(--bg));
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border-top: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border2));
+  border-radius: 12px 12px 0 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
   padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   z-index: 200;
-  box-shadow: 0 -12px 40px -4px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);
 }
 
 .dayPanelTop {
@@ -175,12 +173,12 @@
 .calHeader {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--border2);
-  border-radius: var(--radius-card, 16px);
-  background: color-mix(in srgb, var(--surface) 96%, var(--surface2));
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
   width: 100%;
   box-sizing: border-box;
 }
@@ -194,10 +192,11 @@
 }
 
 .calHeaderBottom {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  width: 100%;
 }
 
 .nav {
@@ -412,15 +411,15 @@
 .cell {
   appearance: none;
   -webkit-appearance: none;
-  min-height: 64px;
+  min-height: 60px;
   height: auto;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 6px 4px 8px;
+  border-radius: 8px;
+  padding: 6px 4px 6px;
   cursor: pointer;
   color: var(--text);
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.12s ease, background 0.12s ease;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -435,16 +434,15 @@
 
 @media (hover: hover) {
   .cell:hover {
-    border-color: var(--accent);
+    border-color: var(--border2);
     background: var(--surface2);
-    transform: translateY(-1px);
     z-index: 2;
   }
 }
 
 .today {
-  background: color-mix(in srgb, var(--accent) 5%, var(--surface)) !important;
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--border)) !important;
+  background: var(--surface2) !important;
+  border-color: var(--accent) !important;
 }
 
 .todayDateBadge {

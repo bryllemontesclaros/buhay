@@ -5,27 +5,20 @@
 
 /* 1. PAYOFF STRATEGY OPTIMIZER BANNER */
 .optimizerBanner {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--surface) 90%, var(--accent) 10%), var(--surface2));
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border2));
-  border-radius: 20px;
-  padding: 20px 24px;
-  margin-bottom: 24px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   position: relative;
   overflow: hidden;
 }
 
 .optimizerBanner::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--accent), var(--teal), var(--amber));
+  display: none;
 }
 
 .optimizerTop {

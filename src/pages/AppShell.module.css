@@ -72,16 +72,11 @@
   min-width: 224px;
   display: flex;
   flex-direction: column;
-  padding: 1.15rem 0 1rem;
+  padding: 1rem 0;
   overflow-y: auto;
-  
-  border: 1px solid var(--glass-border);
-  border-radius: 34px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  /* box-shadow flattened */
-  
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
   isolation: isolate;
 }
 
@@ -352,42 +347,34 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 46px;
-  padding: 10px 13px;
+  min-height: 40px;
+  padding: 8px 12px;
   font-size: var(--type-body-sm);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text2);
   cursor: pointer;
-  transition:
-    transform var(--motion-duration-fast) var(--motion-ease-out),
-    border-color var(--motion-duration-fast) var(--motion-ease-standard),
-    background var(--motion-duration-fast) var(--motion-ease-standard),
-    color var(--motion-duration-fast) var(--motion-ease-standard),
-    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   border: 1px solid transparent;
-  border-radius: 16px;
+  border-radius: 8px;
   background: transparent;
   text-align: left;
   font-family: var(--font-body);
 }
 
 .navItem:hover {
-  transform: translateY(-2px) scale(1.02);
   color: var(--text);
-  background: color-mix(in srgb, var(--surface2) 80%, transparent);
-  border-color: var(--accent);
-  /* box-shadow flattened */
+  background: var(--surface2);
 }
 
 .navItem:active {
-  transform: translateY(0) scale(0.97);
+  transform: translateY(0);
 }
 
 .navItem.active {
   color: var(--text);
-  background: var(--surface);
-  border-color: var(--accent);
-  /* box-shadow flattened */
+  background: var(--surface2);
+  border-color: var(--border);
+  font-weight: 600;
 }
 .icon { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .icon svg { width: 18px; height: 18px; }
@@ -519,12 +506,9 @@
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--glass-border);
-  border-radius: 32px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
   background: var(--surface);
-  /* box-shadow flattened */
-
-  animation: shellFrameIn var(--motion-duration-slow) var(--motion-ease-out) both;
 }
 
 .mainWrap::before {
@@ -534,23 +518,14 @@
 .topBar {
   position: relative;
   z-index: 2;
-  min-height: 80px;
+  min-height: 64px;
   background: var(--surface);
-  border-bottom: 1px solid var(--glass-border);
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 22px;
+  padding: 12px 20px;
   flex-shrink: 0;
-
-  animation: shellChromeIn var(--motion-duration-slow) var(--motion-ease-out) both;
-  transition:
-    min-height var(--motion-duration) var(--motion-ease-standard),
-    padding var(--motion-duration) var(--motion-ease-standard),
-    transform var(--motion-duration) var(--motion-ease-out),
-    border-color var(--motion-duration) var(--motion-ease-standard),
-    box-shadow var(--motion-duration) var(--motion-ease-standard),
-    background var(--motion-duration) var(--motion-ease-standard);
 }
 
 .topBar::after {
