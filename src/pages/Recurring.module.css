@@ -4,13 +4,12 @@
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 20px;
-  padding: 20px;
+  border-radius: 12px;
+  padding: 16px;
   margin-bottom: 16px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+  gap: 14px;
 }
 
 .radarHeroTop {
@@ -163,7 +162,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   font-size: 11px;
+  line-height: 1.4;
   color: var(--text3);
 }
 

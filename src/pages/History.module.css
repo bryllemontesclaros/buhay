@@ -10,6 +10,70 @@
   width: 100%;
 }
 
+.compactHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.compactHeaderTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.compactCount {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text3);
+  font-variant-numeric: tabular-nums;
+}
+
+.compactSummaryStrip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.compactStatBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+
+.compactStatLabel {
+  color: var(--text3);
+  font-weight: 500;
+}
+
+.compactStatIn {
+  color: var(--income);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.compactStatOut {
+  color: var(--expense);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.compactDivider {
+  color: var(--border2);
+}
+
 /* 1. HERO SECTION */
 .heroSection {
   display: grid;

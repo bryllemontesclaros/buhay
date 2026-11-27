@@ -69,17 +69,17 @@ export default function AccountsAndDebts({ user, data, profile = {}, symbol, pri
 
         <div className={tStyles.wealthBreakdownStrip}>
           <div className={tStyles.wealthMiniStat}>
-            <span className={tStyles.wealthMiniLabel}>💵 Cash Assets</span>
+            <span className={tStyles.wealthMiniLabel}>Cash</span>
             <span className={tStyles.wealthMiniVal}>{privacyMode ? '••••' : fmt(cashAssets, s)}</span>
           </div>
           <div className={tStyles.wealthMiniDivider} />
           <div className={tStyles.wealthMiniStat}>
-            <span className={tStyles.wealthMiniLabel}>🪙 Crypto Assets</span>
+            <span className={tStyles.wealthMiniLabel}>Crypto</span>
             <span className={tStyles.wealthMiniVal}>{privacyMode ? '••••' : fmt(cryptoAssets, s)}</span>
           </div>
           <div className={tStyles.wealthMiniDivider} />
           <div className={tStyles.wealthMiniStat}>
-            <span className={tStyles.wealthMiniLabel}>💳 Total Debts</span>
+            <span className={tStyles.wealthMiniLabel}>Debts</span>
             <span className={`${tStyles.wealthMiniVal} ${totalDebts > 0 ? tStyles.wealthMiniValDebt : ''}`}>
               {privacyMode ? '••••' : fmt(totalDebts, s)}
             </span>
@@ -96,7 +96,7 @@ export default function AccountsAndDebts({ user, data, profile = {}, symbol, pri
             className={`${tStyles.tab} ${activeTab === 'accounts' ? tStyles.tabActive : ''}`}
             onClick={() => setActiveTab('accounts')}
           >
-            Asset Accounts
+            Accounts
             <span className={tStyles.tabCount}>{accounts.length}</span>
           </button>
           <button
@@ -106,7 +106,7 @@ export default function AccountsAndDebts({ user, data, profile = {}, symbol, pri
             className={`${tStyles.tab} ${activeTab === 'crypto' ? tStyles.tabActive : ''}`}
             onClick={() => setActiveTab('crypto')}
           >
-            Crypto 🪙
+            Crypto
             <span className={tStyles.tabCount}>{holdings.length}</span>
           </button>
           <button
@@ -116,7 +116,7 @@ export default function AccountsAndDebts({ user, data, profile = {}, symbol, pri
             className={`${tStyles.tab} ${activeTab === 'debts' ? tStyles.tabActive : ''}`}
             onClick={() => setActiveTab('debts')}
           >
-            Debt Payoffs
+            Debts
             <span className={tStyles.tabCount}>{debts.length}</span>
           </button>
         </div>

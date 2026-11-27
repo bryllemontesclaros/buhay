@@ -352,59 +352,31 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
   const mainContent = (
     <div className={hStyles.historyPage}>
       {!hideHeader && (
-        <div className={hStyles.heroSection}>
-          <div className={hStyles.heroCopy}>
-            <div className={hStyles.pageEyebrow}>History</div>
-            <div className={hStyles.pageTitle}>Transaction Ledger</div>
-            <div className={hStyles.pageSub}>
-              Search, filter, and inspect your financial records.
-            </div>
+        <div className={hStyles.compactHeader}>
+          <div className={hStyles.compactHeaderTop}>
+            <h1 className={hStyles.pageTitle}>Activity</h1>
+            <span className={hStyles.compactCount}>{transactionCountLabel}</span>
           </div>
-
-          <div className={hStyles.heroAside}>
-            <div className={hStyles.heroAsideLabel}>Scope</div>
-            <div className={hStyles.heroAsideValue}>{transactionCountLabel}</div>
-            <div className={hStyles.heroAsideTrack}>
-              <div className={hStyles.heroAsideFill} style={{ width: `${incomeShare}%` }} />
-            </div>
-            <div className={hStyles.heroAsideMeta}>
-              {unpaidCount > 0
-                ? `${unpaidCount} unpaid entries visible.`
-                : 'All entries accounted for.'}
-            </div>
+          <div className={hStyles.compactSummaryStrip}>
+            <button type="button" className={hStyles.compactStatBtn} onClick={() => setDetailsMode('income')}>
+              <span className={hStyles.compactStatLabel}>In</span>
+              <span className={hStyles.compactStatIn}>{displayValue(privacyMode, `+${fmt(totalIncome, s)}`, `+${maskMoney(s)}`)}</span>
+            </button>
+            <span className={hStyles.compactDivider}>·</span>
+            <button type="button" className={hStyles.compactStatBtn} onClick={() => setDetailsMode('expenses')}>
+              <span className={hStyles.compactStatLabel}>Out</span>
+              <span className={hStyles.compactStatOut}>{displayValue(privacyMode, `−${fmt(totalExpense, s)}`, `−${maskMoney(s)}`)}</span>
+            </button>
+            <span className={hStyles.compactDivider}>·</span>
+            <button type="button" className={hStyles.compactStatBtn} onClick={() => setDetailsMode('net')}>
+              <span className={hStyles.compactStatLabel}>Net</span>
+              <span className={net >= 0 ? hStyles.compactStatIn : hStyles.compactStatOut}>
+                {displayValue(privacyMode, `${net >= 0 ? '+' : '−'}${fmt(Math.abs(net), s)}`, `${net >= 0 ? '+' : '−'}${maskMoney(s)}`)}
+              </span>
+            </button>
           </div>
         </div>
       )}
-
-      {/* SUMMARY GRID CARDS */}
-      <div className={hStyles.summaryGrid}>
-        <button type="button" className={`${hStyles.summaryCard} ${hStyles.summaryCardButton}`} onClick={() => setDetailsMode('in-view')}>
-          <div className={hStyles.summaryLabel}>In view</div>
-          <div className={hStyles.summaryValue}>{filtered.length}</div>
-          <div className={hStyles.summaryMeta}>{grouped.length} day group{grouped.length === 1 ? '' : 's'}</div>
-        </button>
-        <button type="button" className={`${hStyles.summaryCard} ${hStyles.summaryCardButton}`} onClick={() => setDetailsMode('income')}>
-          <div className={hStyles.summaryLabel}>Income</div>
-          <div className={`${hStyles.summaryValue} ${hStyles.summaryValueAccent}`}>
-            {displayValue(privacyMode, `+${fmt(totalIncome, s)}`, `+${maskMoney(s)}`)}
-          </div>
-          <div className={hStyles.summaryMeta}>Paid income</div>
-        </button>
-        <button type="button" className={`${hStyles.summaryCard} ${hStyles.summaryCardButton}`} onClick={() => setDetailsMode('expenses')}>
-          <div className={hStyles.summaryLabel}>Expenses</div>
-          <div className={`${hStyles.summaryValue} ${hStyles.summaryValueRed}`}>
-            {displayValue(privacyMode, `−${fmt(totalExpense, s)}`, `−${maskMoney(s)}`)}
-          </div>
-          <div className={hStyles.summaryMeta}>Paid spending</div>
-        </button>
-        <button type="button" className={`${hStyles.summaryCard} ${hStyles.summaryCardButton}`} onClick={() => setDetailsMode('net')}>
-          <div className={hStyles.summaryLabel}>Net Flow</div>
-          <div className={`${hStyles.summaryValue} ${net >= 0 ? hStyles.summaryValueBlue : hStyles.summaryValueRed}`}>
-            {displayValue(privacyMode, `${net < 0 ? '−' : '+'}${fmt(Math.abs(net), s)}`, maskMoney(s))}
-          </div>
-          <div className={hStyles.summaryMeta}>{net >= 0 ? 'Surplus' : 'Deficit'}</div>
-        </button>
-      </div>
 
       {/* SEARCH & FILTERS BAR */}
       <div className={hStyles.searchShell}>

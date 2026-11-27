@@ -1810,9 +1810,29 @@
     transform: scale(0.96);
   }
   .bottomNavItem.active {
-    color: var(--text);
-    background: var(--surface);
-    /* box-shadow flattened */
+    color: var(--accent);
+    background: transparent;
+  }
+  .bottomNavQuickAdd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    align-self: center;
+    margin: 0 4px;
+    border: none;
+    border-radius: 12px;
+    background: var(--accent);
+    color: var(--accent-contrast, #ffffff);
+    cursor: pointer;
+    transition: transform 0.12s ease, opacity 0.12s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .bottomNavQuickAdd:active {
+    transform: scale(0.94);
+    opacity: 0.9;
   }
   .bottomNavIcon { display: flex; align-items: center; justify-content: center; width: 19px; height: 19px; }
   .bottomNavLabel { font-size: 10px; font-weight: 600; letter-spacing: 0.01em; line-height: 1; }

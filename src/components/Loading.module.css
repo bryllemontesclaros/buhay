@@ -20,6 +20,22 @@
   font-family: var(--font-body);
 }
 
-.pageLoader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; background: var(--bg); z-index: 999; }
-.loaderLogo { font-family: var(--font-display); font-size: var(--type-display-sm); color: var(--accent); letter-spacing: -1px; }
+.pageLoader {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: var(--bg);
+  z-index: 999;
+}
+.loaderLogo {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.04em;
+}
 .loaderMessage { max-width: 320px; padding: 0 1rem; text-align: center; font-size: var(--type-body-sm); line-height: 1.6; color: var(--text2); }

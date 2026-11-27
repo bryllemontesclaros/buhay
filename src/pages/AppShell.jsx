@@ -1344,7 +1344,33 @@ export default function AppShell({ user }) {
         </>
       )}
       <nav className={`${styles.bottomNav} ${shouldHideBottomNav ? styles.bottomNavHidden : ''}`} aria-label="Primary navigation">
-        {bottomNav.map(n => (
+        {bottomNav.slice(0, 2).map(n => (
+          <button
+            key={`${n.space}-${n.id}`}
+            type="button"
+            id={`${n.space}-nav-${n.id}`}
+            className={`${styles.bottomNavItem} ${isBottomNavItemActive(n) ? styles.active : ''}`}
+            onClick={() => handleBottomNavSelect(n)}
+            aria-current={isBottomNavItemActive(n) ? 'page' : undefined}
+            aria-label={`Open ${n.label}`}
+          >
+            <span className={styles.bottomNavIcon}>{NAV_ICONS[n.iconKey]}</span>
+            <span className={styles.bottomNavLabel}>{n.label}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          className={styles.bottomNavQuickAdd}
+          onClick={() => openQuickAdd('expense')}
+          aria-label="Quick add transaction"
+          title="Quick add"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 5v14" />
+            <path d="M5 12h14" />
+          </svg>
+        </button>
+        {bottomNav.slice(2).map(n => (
           <button
             key={`${n.space}-${n.id}`}
             type="button"
