@@ -1316,11 +1316,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   async function handleTogglePaymentStatus(tx) {
     playTick()
     if (tx._projected) {
-      notifyApp({
-        title: 'Projection only',
-        message: 'This is a projected recurring entry (a forecast). Tap "Pay now" to settle this cycle today, "Choose date" to record it on another day, or "Keep due date" to save the real entry on the scheduled day. Use "Edit recurrence" to change future projections.',
-        tone: 'warning',
-      })
+      await handleSettleProjectedNow(tx)
       return
     }
 
