@@ -759,6 +759,27 @@
   font-weight: 600;
 }
 .topBarRight { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.topBarQuickAdd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-contrast, #ffffff);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+  white-space: nowrap;
+}
+.topBarQuickAdd:hover { opacity: 0.9; }
+@media (max-width: 1024px) {
+  .topBarQuickAdd { display: none !important; }
+}
 .topBarStatus {
   display: flex;
   align-items: center;

@@ -1152,7 +1152,18 @@ export default function AppShell({ user }) {
             </div>
           </div>
           <div className={styles.topBarRight}>
-
+            <button
+              type="button"
+              className={styles.topBarQuickAdd}
+              onClick={() => openQuickAdd('expense')}
+              aria-label="Quick add transaction"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 5v14" />
+                <path d="M5 12h14" />
+              </svg>
+              <span>Quick Add</span>
+            </button>
 
             <button
               type="button"
@@ -1370,7 +1381,7 @@ export default function AppShell({ user }) {
             <path d="M5 12h14" />
           </svg>
         </button>
-        {bottomNav.slice(2).map(n => (
+        {bottomNav.slice(2, 3).map(n => (
           <button
             key={`${n.space}-${n.id}`}
             type="button"
