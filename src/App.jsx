@@ -9,18 +9,42 @@ import ErrorBoundary from './components/ErrorBoundary'
 
 function safeLazy(importFn) {
   return lazy(() => {
-    return importFn().catch(error => {
-      console.warn('Failed to load dynamic chunk, reloading app...', error)
-      if (typeof window !== 'undefined') {
-        const key = 'buhay_chunk_reload_count'
-        const count = Number(sessionStorage.getItem(key) || 0)
-        if (count < 2) {
-          sessionStorage.setItem(key, String(count + 1))
-          window.location.reload()
+    const key = 'buhay_chunk_reload_count'
+    return importFn()
+      .then(mod => {
+        if (typeof window !== 'undefined') sessionStorage.removeItem(key)
+        return mod
+      })
+      .catch(error => {
+        console.warn('Failed to load dynamic chunk, reloading app...', error)
+        if (typeof window !== 'undefined') {
+          const count = Number(sessionStorage.getItem(key) || 0)
+          if (count < 2) {
+            sessionStorage.setItem(key, String(count + 1))
+            window.location.reload()
+          }
         }
-      }
-      return { default: () => null }
-    })
+        return {
+          default: () => (
+            <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24, background: 'var(--bg, #09090b)', color: 'var(--text, #fafafa)', fontFamily: 'var(--font-body, sans-serif)', textAlign: 'center' }}>
+              <div style={{ display: 'grid', gap: 12, maxWidth: 320 }}>
+                <div style={{ fontSize: 16, fontWeight: 700 }}>App update available</div>
+                <div style={{ fontSize: 13, color: 'var(--text2, #a1a1aa)' }}>A new version was deployed. Tap below to reload.</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sessionStorage.removeItem(key)
+                    window.location.reload()
+                  }}
+                  style={{ height: 44, padding: '0 18px', borderRadius: 8, border: 'none', background: 'var(--accent, #fafafa)', color: 'var(--accent-contrast, #09090b)', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Reload App
+                </button>
+              </div>
+            </div>
+          ),
+        }
+      })
   })
 }
 
