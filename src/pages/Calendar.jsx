@@ -1635,8 +1635,9 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
 
 
   const selectedDayTotalDebts = getBuhayTotalDebts(accountList, data?.debts, selected, incomeList, expenseList)
+  const selectedDayNetWorth = selectedDayRawBalance + (Number(totalSavings) || 0) + totalCryptoAssets - selectedDayTotalDebts
   const selectedDayBalance = calendarViewMode === 'netWorth'
-    ? (selectedDayRawBalance + (Number(totalSavings) || 0) + totalCryptoAssets - selectedDayTotalDebts)
+    ? selectedDayNetWorth
     : selectedDayRawBalance
   const selectedDayAutoBalance = selected
     ? getBalanceAtDate(accountList, transferList, incomeList, expenseList, selected)
@@ -2028,6 +2029,11 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                   <div className={`${calStyles.dayBalanceValue} ${privacyMode ? calStyles.privacyValuePill : ''}`}>{balanceMoney(selectedDayBalance)}</div>
                   
                   <div className={calStyles.dayBalanceMeta}>
+                    {calendarViewMode !== 'netWorth' && (
+                      <div style={{ marginBottom: 4, fontSize: 13, fontWeight: 600, color: 'var(--text2)', fontVariantNumeric: 'tabular-nums' }}>
+                        Net Worth: <span style={{ color: 'var(--text)' }}>{balanceMoney(selectedDayNetWorth)}</span>
+                      </div>
+                    )}
                     {selectedDayIsToday
                       ? (calendarViewMode === 'netWorth'
                         ? 'Based on current accounts, savings, crypto, and debts.'
