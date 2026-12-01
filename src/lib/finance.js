@@ -149,7 +149,7 @@ export function getProjectedCcCharges(accounts = [], income = [], expenses = [],
   let netCcCharges = 0
 
   projectedLedger.forEach(entry => {
-    if (entry && entry.accountId && creditCardAccountIds.has(entry.accountId)) {
+    if (entry && entry.accountId && creditCardAccountIds.has(entry.accountId) && isTransactionPaid(entry)) {
       const key = entry._id || `${entry.type}:${entry.date}:${entry.amount}`
       if (!seenKeys.has(key)) {
         seenKeys.add(key)
