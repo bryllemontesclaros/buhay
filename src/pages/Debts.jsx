@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import ModalShell from '../components/ui/ModalShell'
-import { fsAdd, fsDel, fsUpdate, fsAddTransaction, fsDeleteAccountAndUnlinkTransactions, fsTransferAccounts } from '../lib/firestore'
+import { fsAdd, fsDel, fsUpdate, fsAddTransaction, fsDeleteAccountAndUnlinkTransactions, fsDeleteTransaction, fsDeleteTransfer, fsTransferAccounts } from '../lib/firestore'
 import { isTransactionPaid } from '../lib/finance'
 import { getCreditCardCycleDetails } from '../lib/billingCycles'
 import { confirmApp, notifyApp } from '../lib/appFeedback'
@@ -913,8 +913,52 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
                           <div className={dStyles.historyDate}>{tx.date}</div>
                           <div className={dStyles.historyDesc}>{tx.desc || tx.cat}</div>
                         </div>
-                        <div className={dStyles.historyAmountCol} style={{ color: amtColor }}>
-                          {amtSign}{money(tx.amount)}
+                        <div className={dStyles.historyAmountCol} style={{ color: amtColor, display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span>{amtSign}{money(tx.amount)}</span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const ok = await confirmApp({
+                                title: 'Delete history entry?',
+                                message: `Delete "${tx.desc || tx.cat || 'Transaction'}" (${money(tx.amount)})? This will also update your card balance.`,
+                                confirmLabel: 'Delete',
+                                cancelLabel: 'Cancel',
+                                tone: 'danger',
+                              })
+                              if (!ok) return
+                              try {
+                                if (tx.type === 'transfer') {
+                                  await fsDeleteTransfer(user.uid, tx, data.accounts)
+                                } else {
+                                  const col = tx.type === 'income' ? 'income' : 'expenses'
+                                  await fsDeleteTransaction(user.uid, col, tx, data.accounts)
+                                }
+                                notifyApp({ title: 'Deleted', message: 'History entry removed.', tone: 'success' })
+                              } catch (err) {
+                                console.error(err)
+                                notifyApp({ title: 'Delete failed', message: 'Could not delete this entry.', tone: 'danger' })
+                              }
+                            }}
+                            aria-label={`Delete ${tx.desc || tx.cat || 'entry'}`}
+                            title="Delete entry"
+                            style={{
+                              width: 26,
+                              height: 26,
+                              borderRadius: 6,
+                              border: '1px solid var(--border)',
+                              background: 'var(--surface2)',
+                              color: 'var(--text3)',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: 14,
+                              lineHeight: 1,
+                              flexShrink: 0,
+                            }}
+                          >
+                            ×
+                          </button>
                         </div>
                       </div>
                     )
