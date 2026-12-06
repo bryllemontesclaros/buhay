@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import ModalShell from '../components/ui/ModalShell'
-import { fsAdd, fsDel, fsUpdate, fsAddTransaction, fsDeleteAccountAndUnlinkTransactions, fsDeleteTransaction, fsDeleteTransfer, fsTransferAccounts } from '../lib/firestore'
+import { fsAdd, fsDel, fsUpdate, fsAddTransaction, fsDeleteAccountAndUnlinkTransactions, fsDeleteTransaction, fsDeleteTransfer, fsTransferAccounts, fsUpdateTransaction } from '../lib/firestore'
 import { isTransactionPaid } from '../lib/finance'
 import { getCreditCardCycleDetails } from '../lib/billingCycles'
 import { confirmApp, notifyApp } from '../lib/appFeedback'
@@ -58,6 +58,7 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
   const [showDrawer, setShowDrawer] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [expandedHistory, setExpandedHistory] = useState({})
+  const [editingHistoryTx, setEditingHistoryTx] = useState(null)
   const [activeMilestone, setActiveMilestone] = useState(null)
 
   // Lock background body scroll when celebration milestone modal is open
@@ -907,14 +908,105 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
                     const amtSign = isPayment ? '-' : '+'
                     const amtColor = isPayment ? 'var(--accent)' : 'var(--red)'
                     
+                    const isEditingRow = editingHistoryTx?.id === tx._id
+                    if (isEditingRow) {
+                      return (
+                        <div key={tx._id} className={dStyles.historyRow} style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <input
+                              type="text"
+                              value={editingHistoryTx.desc}
+                              onChange={e => setEditingHistoryTx(prev => ({ ...prev, desc: e.target.value }))}
+                              placeholder="Description"
+                              style={{ flex: 2, minWidth: 120, height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 12 }}
+                            />
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              value={editingHistoryTx.amount}
+                              onChange={e => setEditingHistoryTx(prev => ({ ...prev, amount: e.target.value }))}
+                              placeholder="Amount"
+                              style={{ flex: 1, minWidth: 80, height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 12 }}
+                            />
+                            <input
+                              type="date"
+                              value={editingHistoryTx.date}
+                              onChange={e => setEditingHistoryTx(prev => ({ ...prev, date: e.target.value }))}
+                              style={{ height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 12 }}
+                            />
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                            <button
+                              type="button"
+                              onClick={() => setEditingHistoryTx(null)}
+                              style={{ height: 30, padding: '0 10px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface2)', color: 'var(--text2)', fontSize: 12, cursor: 'pointer' }}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const parsedAmt = parseFloat(editingHistoryTx.amount)
+                                if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+                                  notifyApp({ title: 'Invalid amount', message: 'Enter a valid amount greater than 0.', tone: 'warning' })
+                                  return
+                                }
+                                try {
+                                  const col = tx.type === 'income' ? 'income' : 'expenses'
+                                  await fsUpdateTransaction(user.uid, col, tx, {
+                                    desc: editingHistoryTx.desc.trim() || tx.desc || tx.cat,
+                                    amount: parsedAmt,
+                                    date: editingHistoryTx.date || tx.date,
+                                  }, data.accounts)
+                                  setEditingHistoryTx(null)
+                                  notifyApp({ title: 'Updated', message: 'History entry updated.', tone: 'success' })
+                                } catch (err) {
+                                  console.error(err)
+                                  notifyApp({ title: 'Update failed', message: 'Could not update this entry.', tone: 'danger' })
+                                }
+                              }}
+                              style={{ height: 30, padding: '0 12px', borderRadius: 6, border: 'none', background: 'var(--accent)', color: 'var(--accent-contrast, #fff)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    }
+
                     return (
                       <div key={tx._id} className={dStyles.historyRow}>
                         <div className={dStyles.historyMetaCol}>
                           <div className={dStyles.historyDate}>{tx.date}</div>
                           <div className={dStyles.historyDesc}>{tx.desc || tx.cat}</div>
                         </div>
-                        <div className={dStyles.historyAmountCol} style={{ color: amtColor, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div className={dStyles.historyAmountCol} style={{ color: amtColor, display: 'flex', alignItems: 'center', gap: 6 }}>
                           <span>{amtSign}{money(tx.amount)}</span>
+                          {tx.type !== 'transfer' && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingHistoryTx({ id: tx._id, desc: tx.desc || tx.cat || '', amount: String(tx.amount || ''), date: tx.date || '' })}
+                              aria-label={`Edit ${tx.desc || tx.cat || 'entry'}`}
+                              title="Edit entry"
+                              style={{
+                                width: 26,
+                                height: 26,
+                                borderRadius: 6,
+                                border: '1px solid var(--border)',
+                                background: 'var(--surface2)',
+                                color: 'var(--text3)',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: 12,
+                                lineHeight: 1,
+                                flexShrink: 0,
+                              }}
+                            >
+                              ✎
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={async () => {
