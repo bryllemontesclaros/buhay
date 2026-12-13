@@ -1,0 +1,45 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.interactive {
+  cursor: pointer;
+  transition: opacity 0.12s ease;
+}
+
+.interactive:hover {
+  opacity: 0.85;
+}
+
+.neutral {
+  background: var(--surface2);
+  border-color: var(--border);
+  color: var(--text2);
+}
+
+.paid {
+  background: var(--income-dim);
+  color: var(--income);
+}
+
+.unpaid {
+  background: var(--amber-dim);
+  color: var(--amber);
+}
+
+.danger {
+  background: var(--expense-dim);
+  color: var(--expense);
+}
