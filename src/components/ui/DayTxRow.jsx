@@ -1,4 +1,5 @@
 import calStyles from '../../pages/Calendar.module.css'
+import { StatusBadge } from './StatusBadge'
 import { getBuhayTransactionLifecycle } from '../../lib/finance'
 import { fmt, today } from '../../lib/utils'
 
@@ -127,15 +128,14 @@ export function DayTxRow({
           </div>
         ) : (
           <div className={calStyles.txActions}>
-            <button
-              type="button"
-              className={`${calStyles.statusBtn} ${isPaid ? calStyles.statusBtnPaid : calStyles.statusBtnUnpaid}`}
+            <StatusBadge
+              tone={isPaid ? 'paid' : 'unpaid'}
               onClick={() => onTogglePaymentStatus(t)}
               aria-label={`${isPaid ? 'Mark unpaid' : 'Mark paid'} for ${t.desc || t.cat}`}
               disabled={locked}
             >
               {isPaid ? 'Paid' : 'Unpaid'}
-            </button>
+            </StatusBadge>
             <button
               type="button"
               className={calStyles.editBtn}

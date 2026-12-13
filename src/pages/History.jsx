@@ -1,5 +1,6 @@
 import { useMemo, useState, useEffect } from 'react'
 import ModalShell from '../components/ui/ModalShell'
+import { StatusBadge } from '../components/ui/StatusBadge'
 import { fsDeleteTransaction, fsDeleteTransfer, fsSetTransactionPaymentStatus, fsUpdateTransaction } from '../lib/firestore'
 import {
   getBuhayTransactionLifecycle,
@@ -583,9 +584,8 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
 
                           <div className={hStyles.txStatusRow}>
                             {tx.type !== 'transfer' && (
-                              <button
-                                type="button"
-                                className={`${hStyles.statusPill} ${isPaid ? hStyles.statusPillPaid : hStyles.statusPillUnpaid}`}
+                              <StatusBadge
+                                tone={isPaid ? 'paid' : 'unpaid'}
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   handleTogglePaymentStatus(tx)
@@ -593,7 +593,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                                 title="Click to toggle paid/unpaid status"
                               >
                                 {isPaid ? 'Paid' : 'Unpaid'}
-                              </button>
+                              </StatusBadge>
                             )}
                           </div>
                         </div>
