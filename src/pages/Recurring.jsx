@@ -438,7 +438,7 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
             className={`${sStyles.tab} ${activeTab === 'expenses' ? sStyles.tabActive : ''}`}
             onClick={() => handleTabChange('expenses')}
           >
-            📄 Expenses & bills
+            Expenses &amp; bills
             <span className={sStyles.tabCount}>{totalBillsCount + scheduledExpenses.length}</span>
           </button>
           <button

@@ -2786,14 +2786,14 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
             className={`${calStyles.filterPill} ${scheduleCategory === 'bills' ? calStyles.filterPillActive : ''}`}
             onClick={() => { playTick(); setScheduleCategory('bills'); }}
           >
-            📄 Bills <span className={calStyles.pillCount}>{monthScheduleFeed.counts.bills}</span>
+            Bills <span className={calStyles.pillCount}>{monthScheduleFeed.counts.bills}</span>
           </button>
           <button
             type="button"
             className={`${calStyles.filterPill} ${scheduleCategory === 'debts' ? calStyles.filterPillActive : ''}`}
             onClick={() => { playTick(); setScheduleCategory('debts'); }}
           >
-            💳 Credit & Loans <span className={calStyles.pillCount}>{monthScheduleFeed.counts.debts}</span>
+            Credit &amp; Loans <span className={calStyles.pillCount}>{monthScheduleFeed.counts.debts}</span>
           </button>
           <button
             type="button"
@@ -2970,7 +2970,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                                   onPayBill(item.billId)
                                 }}
                               >
-                                ⚡ Pay
+                                Pay
                               </button>
                             )}
 
@@ -2983,7 +2983,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                                   handleFastPayDebt(item.debt, item.amount, item.dateKey)
                                 }}
                               >
-                                ⚡ Pay
+                                Pay
                               </button>
                             )}
 

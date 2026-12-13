@@ -627,7 +627,7 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
                           onClick={() => openQuickAdjust(account)}
                           title="Quick reconcile balance"
                         >
-                          ⚡ Reconcile
+                          Reconcile
                         </button>
                         <button
                           type="button"

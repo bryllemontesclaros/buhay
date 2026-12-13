@@ -383,7 +383,12 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
       <div className={hStyles.searchShell}>
         <div className={hStyles.searchRow}>
           <div className={hStyles.searchInputWrap}>
-            <span className={hStyles.searchIcon}>🔍</span>
+            <span className={hStyles.searchIcon} aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </span>
             <input
               className={hStyles.searchInput}
               placeholder="Search note, category, or subcategory..."
@@ -563,7 +568,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                             </span>
                             {acc && (
                               <span className={hStyles.txAccountPill}>
-                                💳 {acc.name}
+                                {acc.name}
                               </span>
                             )}
                           </div>
