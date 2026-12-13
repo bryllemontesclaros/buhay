@@ -2096,16 +2096,6 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                 </>
               )}
             </div>
-            {!editingDayBalance && (
-              <div className={calStyles.dayPanelActions} style={{ marginTop: '8px' }}>
-                <Button type="button" variant="income" fullWidth onClick={() => openComposer('income')} disabled={selectedDateLocked}>
-                  Record income
-                </Button>
-                <Button type="button" variant="danger" fullWidth onClick={() => openComposer('expense')} disabled={selectedDateLocked}>
-                  Record expense
-                </Button>
-              </div>
-            )}
           </div>
 
           <div className={calStyles.dayPanelBody}>
