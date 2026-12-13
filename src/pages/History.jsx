@@ -592,7 +592,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                                 }}
                                 title="Click to toggle paid/unpaid status"
                               >
-                                {isPaid ? 'Paid ✓' : 'Unpaid ⏳'}
+                                {isPaid ? 'Paid' : 'Unpaid'}
                               </button>
                             )}
                           </div>

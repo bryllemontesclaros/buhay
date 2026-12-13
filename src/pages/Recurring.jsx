@@ -345,10 +345,10 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
           </div>
           <div className={sStyles.rowActions}>
             <button type="button" className={sStyles.editBtn} onClick={() => handleEditRecurrence(tx)}>
-              ✏️ Edit
+              Edit
             </button>
             <button type="button" className={sStyles.stopBtn} onClick={() => handleStopRecurrence(tx)}>
-              ⏹ Stop
+              Stop
             </button>
           </div>
         </div>
