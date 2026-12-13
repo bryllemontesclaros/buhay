@@ -911,14 +911,14 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
                     const isEditingRow = editingHistoryTx?.id === tx._id
                     if (isEditingRow) {
                       return (
-                        <div key={tx._id} className={dStyles.historyRow} style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
-                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <div key={tx._id} className={`${dStyles.historyRow} ${dStyles.historyEditRow}`}>
+                          <div className={dStyles.historyEditInputs}>
                             <input
                               type="text"
                               value={editingHistoryTx.desc}
                               onChange={e => setEditingHistoryTx(prev => ({ ...prev, desc: e.target.value }))}
                               placeholder="Description"
-                              style={{ flex: 2, minWidth: 120, height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 12 }}
+                              className={`${dStyles.historyEditInput} ${dStyles.historyEditDesc}`}
                             />
                             <input
                               type="number"
@@ -926,20 +926,20 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
                               value={editingHistoryTx.amount}
                               onChange={e => setEditingHistoryTx(prev => ({ ...prev, amount: e.target.value }))}
                               placeholder="Amount"
-                              style={{ flex: 1, minWidth: 80, height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 12 }}
+                              className={`${dStyles.historyEditInput} ${dStyles.historyEditAmount}`}
                             />
                             <input
                               type="date"
                               value={editingHistoryTx.date}
                               onChange={e => setEditingHistoryTx(prev => ({ ...prev, date: e.target.value }))}
-                              style={{ height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 12 }}
+                              className={dStyles.historyEditInput}
                             />
                           </div>
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                          <div className={dStyles.historyEditActions}>
                             <button
                               type="button"
                               onClick={() => setEditingHistoryTx(null)}
-                              style={{ height: 30, padding: '0 10px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface2)', color: 'var(--text2)', fontSize: 12, cursor: 'pointer' }}
+                              className={dStyles.historyCancelBtn}
                             >
                               Cancel
                             </button>
@@ -965,7 +965,7 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
                                   notifyApp({ title: 'Update failed', message: 'Could not update this entry.', tone: 'danger' })
                                 }
                               }}
-                              style={{ height: 30, padding: '0 12px', borderRadius: 6, border: 'none', background: 'var(--accent)', color: 'var(--accent-contrast, #fff)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                              className={dStyles.historySaveBtn}
                             >
                               Save
                             </button>

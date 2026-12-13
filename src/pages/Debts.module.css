@@ -3,6 +3,90 @@
    Modern High-Density Cards, Tactical Strategy Optimizer & Portaled Modals
    ========================================================================== */
 
+/* INLINE HISTORY EDITOR */
+.historyEditRow {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.historyEditInputs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.historyEditInput {
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-family: var(--font-body);
+}
+
+.historyEditDesc {
+  flex: 2;
+  min-width: 120px;
+}
+
+.historyEditAmount {
+  flex: 1;
+  min-width: 80px;
+}
+
+.historyEditActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.historyCancelBtn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.historySaveBtn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.historyIconBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text3);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.historyIconBtn:hover {
+  color: var(--text);
+  background: var(--surface3);
+}
+
 /* 1. PAYOFF STRATEGY OPTIMIZER BANNER */
 .optimizerBanner {
   background: var(--surface);
