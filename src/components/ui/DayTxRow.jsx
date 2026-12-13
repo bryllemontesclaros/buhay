@@ -74,13 +74,19 @@ export function DayTxRow({
                 disabled={locked || recurringActionPending}
                 style={recurringActionPending
                   ? undefined
-                  : {
-                    background: isIncome ? '#30d158' : '#ff453a',
-                    borderColor: isIncome ? '#30d158' : '#ff453a',
-                    color: '#ffffff',
-                  }}
+                  : (t.date && t.date > new Date().toISOString().slice(0, 10))
+                    ? {
+                      background: 'var(--surface2)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--text2)',
+                    }
+                    : {
+                      background: isIncome ? '#30d158' : '#ff453a',
+                      borderColor: isIncome ? '#30d158' : '#ff453a',
+                      color: '#ffffff',
+                    }}
               >
-                {recurringActionPending ? 'Saving...' : isIncome ? 'Record now' : 'Pay now'}
+                {recurringActionPending ? 'Saving...' : (t.date && t.date > new Date().toISOString().slice(0, 10)) ? (isIncome ? 'Record' : 'Mark paid') : (isIncome ? 'Record now' : 'Pay now')}
               </button>
             </div>
             <details className={calStyles.txActionDetails}>
