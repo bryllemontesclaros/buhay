@@ -468,7 +468,6 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
             </div>
             <div className={sStyles.rowActions}>
               <button type="button" className={sStyles.btnAddCompact} onClick={() => openAddModal('bill')}>+ Add bill</button>
-              <button type="button" className={sStyles.btnAddCompact} onClick={() => openAddModal('expense')}>+ Add expense</button>
             </div>
           </div>
           
@@ -501,13 +500,6 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
               <h3 className={sStyles.groupTitle}>Recurring Income</h3>
               <div className={sStyles.groupSub}>Expected steady cashflow like salary, retainers, and dividends</div>
             </div>
-            <button
-              type="button"
-              className={sStyles.btnAddCompact}
-              onClick={() => openAddModal('income')}
-            >
-              + Add Income Rule
-            </button>
           </div>
           
           <div className={sStyles.listLayout}>
