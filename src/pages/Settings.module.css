@@ -14,6 +14,8 @@
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
   scrollbar-width: none;
   padding-bottom: 4px;
 }
@@ -23,10 +25,10 @@
 }
 
 .navTab {
-  padding: 8px 14px;
+  padding: 7px 12px;
   font-size: 13px;
-  font-weight: 700;
-  border-radius: 12px;
+  font-weight: 600;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text2);
@@ -60,10 +62,8 @@
 .heroAside,
 .heroStatCard {
   background: var(--surface);
-  border: 1px solid var(--border2);
-  border-radius: var(--radius-card, 16px);
-  /* box-shadow flattened */
-
+  border: 1px solid var(--border);
+  border-radius: 10px;
 }
 
 .heroCopy {
