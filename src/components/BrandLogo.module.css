@@ -14,13 +14,13 @@
 .brandMark {
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: 7px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3);
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+  box-shadow: 0 1px 4px rgba(16, 185, 129, 0.16);
+  transition: transform 0.16s ease;
 }
 
 .brandSvg {
@@ -30,8 +30,7 @@
 }
 
 .brand:hover .brandMark {
-  transform: scale(1.06) rotate(-2deg);
-  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.28), 0 2px 5px rgba(0, 0, 0, 0.4);
+  transform: translateY(-1px);
 }
 
 .brandName {

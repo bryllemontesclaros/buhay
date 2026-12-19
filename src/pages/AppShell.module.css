@@ -1,11 +1,11 @@
 .shell {
   position: relative;
   display: flex;
-  gap: 18px;
+  gap: 12px;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  padding: 18px;
+  padding: 12px;
   background: var(--bg);
   isolation: isolate;
   transition: background var(--motion-duration-slow) var(--motion-ease-in-out);
@@ -75,7 +75,7 @@
   padding: 1rem 0;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--surface);
   isolation: isolate;
 }
@@ -371,9 +371,9 @@
 }
 
 .navItem.active {
-  color: var(--text);
-  background: var(--surface2);
-  border-color: var(--border);
+  color: var(--accent);
+  background: var(--accent-dim);
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
   font-weight: 600;
 }
 .icon { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -396,8 +396,8 @@
 .userCard {
   position: relative;
   border: 1px solid var(--glass-border);
-  border-radius: var(--radius-panel, 20px);
-  padding: 13px;
+  border-radius: 8px;
+  padding: 10px;
   background: var(--surface);
   /* box-shadow flattened */
   transition:
@@ -507,7 +507,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--surface);
 }
 

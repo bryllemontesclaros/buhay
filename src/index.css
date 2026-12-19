@@ -106,17 +106,17 @@
   --grid-gap: 24px;
   --grid-gap-tight: 16px;
 
-  --radius: 16px;
-  --radius-sm: 8px;
-  --radius-md: 16px;
-  --radius-lg: 24px;
-  --radius-xl: 32px;
-  --radius-card: 16px;
-  --radius-panel: 20px;
+  --radius: 8px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-card: 8px;
+  --radius-panel: 8px;
   --control-h-sm: 36px;
   --control-h: 44px;
   --control-h-lg: 52px;
-  --control-radius: 10px;
+  --control-radius: 6px;
   --control-radius-pill: 999px;
   --surface-card-border: color-mix(in srgb, var(--border2) 72%, transparent);
   --surface-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
@@ -223,18 +223,18 @@
   color-scheme: light;
 
   /* Restrained Surface Tokens (Zinc-light inspired) */
-  --bg: #fafafa;
-  --bg-deep: #f4f4f5;
+  --bg: #f4f6f5;
+  --bg-deep: #edf1ef;
   --surface: #ffffff;
-  --surface2: #f4f4f5;
-  --surface3: #e4e4e7;
+  --surface2: #f6f8f7;
+  --surface3: #e9eeeb;
   --surface-solid: #ffffff;
-  --surface-solid-2: #f4f4f5;
-  --surface-solid-3: #e4e4e7;
+  --surface-solid-2: #f6f8f7;
+  --surface-solid-3: #e9eeeb;
 
   /* Crisp 1px hairline borders */
-  --border: #e4e4e7;
-  --border2: #d4d4d8;
+  --border: #dfe5e1;
+  --border2: #cbd5cf;
   
   --glass-1: rgba(0, 0, 0, 0.02);
   --glass-2: rgba(0, 0, 0, 0.04);
@@ -246,26 +246,26 @@
   --glass-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
   --glass-shadow-strong: 0 12px 32px rgba(0, 0, 0, 0.08);
 
-  --text: #09090b;
-  --text2: #52525b;
-  --text3: #71717a;
+  --text: #17211c;
+  --text2: #526159;
+  --text3: #738078;
 
-  --accent: #09090b;
+  --accent: #087a56;
   --accent-contrast: #ffffff;
   --accent-fg: #ffffff;
-  --accent-dim: rgba(9, 9, 11, 0.06);
-  --accent-glow: rgba(9, 9, 11, 0.10);
-  --income: #16a34a;
-  --income-ink: #16a34a;
-  --income-dim: rgba(22, 163, 74, 0.10);
-  --income-glow: rgba(22, 163, 74, 0.16);
-  --expense: #e11d48;
-  --expense-dim: rgba(225, 29, 72, 0.10);
-  --red: #e11d48;
-  --red-dim: rgba(225, 29, 72, 0.10);
-  --amber: #d97706;
-  --amber-dim: rgba(217, 119, 6, 0.10);
-  --amber-ink: #d97706;
+  --accent-dim: rgba(8, 122, 86, 0.08);
+  --accent-glow: rgba(8, 122, 86, 0.12);
+  --income: #16845b;
+  --income-ink: #16845b;
+  --income-dim: rgba(22, 132, 91, 0.10);
+  --income-glow: rgba(22, 132, 91, 0.14);
+  --expense: #c7463a;
+  --expense-dim: rgba(199, 70, 58, 0.10);
+  --red: #c7463a;
+  --red-dim: rgba(199, 70, 58, 0.10);
+  --amber: #9b650c;
+  --amber-dim: rgba(155, 101, 12, 0.10);
+  --amber-ink: #9b650c;
   --blue: #2563eb;
   --blue-dim: rgba(37, 99, 235, 0.10);
   --purple: #9333ea;
