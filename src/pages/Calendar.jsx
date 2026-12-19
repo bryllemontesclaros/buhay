@@ -10,7 +10,6 @@ import {
   getBuhayTransactionLifecycle,
   getBuhayTotalAssets,
   getBuhayTotalDebts,
-  getBuhayTotalSavings,
   hasDailyBalanceOverride,
   isTransactionPaid,
   BUHAY_BALANCE_IMPACT,
@@ -85,11 +84,11 @@ function formatCompactCellBalance(value) {
   const sign = numericValue < 0 ? '−' : ''
 
   if (absoluteValue >= 1_000_000) {
-    return `${sign}${(absoluteValue / 1_000_000).toFixed(absoluteValue >= 10_000_000 ? 1 : 2)}M`
+    return `${sign}${Math.round(absoluteValue / 1_000_000)}M`
   }
 
   if (absoluteValue >= 1_000) {
-    return `${sign}${(absoluteValue / 1_000).toFixed(1)}k`
+    return `${sign}${Math.round(absoluteValue / 1_000)}k`
   }
 
   return `${sign}${Math.round(absoluteValue)}`
@@ -160,12 +159,11 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   const [scheduleScope, setScheduleScope] = useState('upcoming')
   const [scheduleCategory, setScheduleCategory] = useState('all')
 
-  const totalSavings = useMemo(() => getBuhayTotalSavings(data?.savings), [data?.savings])
   const totalDebts = useMemo(() => getBuhayTotalDebts(data?.accounts, data?.debts), [data?.accounts, data?.debts])
   const totalCryptoAssets = useMemo(() => {
     const holdings = Array.isArray(data?.portfolioHoldings) ? data.portfolioHoldings : []
-    return getBuhayTotalAssets([], holdings)
-  }, [data?.portfolioHoldings])
+    return getBuhayTotalAssets([], holdings, profile?.cryptoPrices, [], profile?.cryptoForexRate)
+  }, [data?.portfolioHoldings, profile?.cryptoPrices, profile?.cryptoForexRate])
 
   const navLock = useRef(false)
   const feedbackTimerRef = useRef(null)
@@ -561,7 +559,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
       })
       const cellTotalDebts = getBuhayTotalDebts(accountList, data?.debts, ds, incomeList, expenseList)
       const displayValue = calendarViewMode === 'netWorth'
-        ? (baseValue + (Number(totalSavings) || 0) + totalCryptoAssets - cellTotalDebts)
+        ? (baseValue + totalCryptoAssets - cellTotalDebts)
         : baseValue
 
       if (displayValue < minVal) {
@@ -579,7 +577,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
       peakVal: peakVal === -Infinity ? 0 : peakVal,
       peakDate,
     }
-  }, [daysInMonth, year, month, forecastMap, accountList, transferList, data?.debts, incomeList, expenseList, effectiveBalanceOverrides, todayStr, calendarViewMode, totalSavings, totalCryptoAssets])
+  }, [daysInMonth, year, month, forecastMap, accountList, transferList, data?.debts, incomeList, expenseList, effectiveBalanceOverrides, todayStr, calendarViewMode, totalCryptoAssets])
 
   const upcomingMonthDeadlines = useMemo(() => {
     const list = []
@@ -773,7 +771,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
         })
         const cellTotalDebts = getBuhayTotalDebts(accountList, data?.debts, ds, incomeList, expenseList)
         const dayBalance = calendarViewMode === 'netWorth'
-          ? (baseValue + (Number(totalSavings) || 0) + totalCryptoAssets - cellTotalDebts)
+          ? (baseValue + totalCryptoAssets - cellTotalDebts)
           : baseValue
 
         dayMap[ds] = {
@@ -858,7 +856,6 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
     forecastMap,
     transferList,
     calendarViewMode,
-    totalSavings,
     totalCryptoAssets,
     accountList,
     data?.debts,
@@ -1631,7 +1628,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
 
 
   const selectedDayTotalDebts = getBuhayTotalDebts(accountList, data?.debts, selected, incomeList, expenseList)
-  const selectedDayNetWorth = selectedDayRawBalance + (Number(totalSavings) || 0) + totalCryptoAssets - selectedDayTotalDebts
+  const selectedDayNetWorth = selectedDayRawBalance + totalCryptoAssets - selectedDayTotalDebts
   const selectedDayBalance = calendarViewMode === 'netWorth'
     ? selectedDayNetWorth
     : selectedDayRawBalance
@@ -1660,7 +1657,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
     : 0
   const focusTotalDebts = getBuhayTotalDebts(accountList, data?.debts, balanceFocusDate, incomeList, expenseList)
   const balanceFocusValue = calendarViewMode === 'netWorth'
-    ? (baseFocusValue + (Number(totalSavings) || 0) + totalCryptoAssets - focusTotalDebts)
+    ? (baseFocusValue + totalCryptoAssets - focusTotalDebts)
     : baseFocusValue
   const balanceRailMeta = selected
     ? 'Calendar close · includes forecast'
@@ -2629,7 +2626,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                 balanceOverrides: effectiveBalanceOverrides,
               })
               const cellTotalDebts = getBuhayTotalDebts(accountList, data?.debts, ds, incomeList, expenseList)
-              const displayValue = calendarViewMode === 'netWorth' ? (baseValue + (Number(totalSavings) || 0) + totalCryptoAssets - cellTotalDebts) : baseValue
+              const displayValue = calendarViewMode === 'netWorth' ? (baseValue + totalCryptoAssets - cellTotalDebts) : baseValue
               const dayAriaLabel = buildDayAriaLabel({ ds, day, displayValue, hasIncome, hasExpense, hasManualBalance, isToday, isSelected, privacyMode, s })
               
               const dayDueDebts = dueDebtsByDateKey[ds] || []

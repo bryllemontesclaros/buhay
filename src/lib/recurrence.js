@@ -37,6 +37,7 @@ export function isRecurringCycleSettled(entries = [], tx = {}) {
   // 1. Exact match via recurrenceSourceId and occurrenceKey
   const hasExactMatch = entries.some(existing => (
     !existing?._projected
+    && existing?._id !== sourceId
     && existing?.recurrenceSourceId === sourceId
     && getRecurringOccurrenceKey(existing) === occurrenceKey
   ))
@@ -46,9 +47,11 @@ export function isRecurringCycleSettled(entries = [], tx = {}) {
   // with a highly similar description/category and exact same amount, which prevents double-payment
   const amount = Number(tx.amount) || 0
   const normalizedDesc = String(tx.desc || tx.cat || '').toLowerCase().trim()
+  if (!normalizedDesc) return false
 
   return entries.some(existing => {
     if (existing?._projected) return false
+    if (existing?._id === sourceId) return false
     if (getRecurringOccurrenceKey(existing) !== occurrenceKey) return false
 
     const existingAmount = Number(existing.amount) || 0
@@ -57,9 +60,10 @@ export function isRecurringCycleSettled(entries = [], tx = {}) {
     const existingDesc = String(existing.desc || existing.cat || '').toLowerCase().trim()
 
     // Check if descriptions are similar (e.g. one contains the other, or one is "X payment" and other is "X")
-    const isSimilarDesc = existingDesc.includes(normalizedDesc)
-      || normalizedDesc.includes(existingDesc)
-      || (existingDesc.replace(/\s+payment$/, '') === normalizedDesc.replace(/\s+payment$/, ''))
+    if (!existingDesc) return false
+    const canonicalExistingDesc = existingDesc.replace(/\s+payment$/, '')
+    const canonicalNormalizedDesc = normalizedDesc.replace(/\s+payment$/, '')
+    const isSimilarDesc = canonicalExistingDesc === canonicalNormalizedDesc
 
     return isSimilarDesc
   })
@@ -199,7 +203,7 @@ export function getProjectedTransactions(allIncome, allExpenses, targetYear, tar
       const dates = getRecurringDates(tx, targetYear, targetMonth)
       dates.forEach(date => {
         // Skip if original date — already in the list
-        if (date === tx.date) return
+        if (date === tx.date && !tx.isRecurringTemplate) return
         const projectedTx = {
           ...tx,
           _id: `proj_${tx._id}_${date}`,

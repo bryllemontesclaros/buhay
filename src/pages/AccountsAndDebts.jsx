@@ -5,7 +5,7 @@ import CryptoPortfolio from './CryptoPortfolio'
 import styles from './Page.module.css'
 import tStyles from '../components/SharedTabs.module.css'
 import { fmt } from '../lib/utils'
-import { getBuhayTotalAssets, getBuhayTotalDebts, getBuhayNetWorth, getBuhayTotalSavings } from '../lib/finance'
+import { getBuhayTotalAssets, getBuhayTotalDebts } from '../lib/finance'
 
 export default function AccountsAndDebts({ user, data, profile = {}, symbol, privacyMode = false, onTogglePrivacy = () => {}, subTab = 'accounts' }) {
   const [activeTab, setActiveTab] = useState(subTab)
@@ -45,11 +45,9 @@ export default function AccountsAndDebts({ user, data, profile = {}, symbol, pri
     }
   }, [holdings])
 
-  const savings = Array.isArray(data?.savings) ? data.savings : []
-  const totalSavings = getBuhayTotalSavings(savings)
   const cashAssets = getBuhayTotalAssets(accounts, [])
-  const cryptoAssets = getBuhayTotalAssets([], holdings, cryptoPriceMap)
-  const totalAssets = cashAssets + cryptoAssets + totalSavings
+  const cryptoAssets = getBuhayTotalAssets([], holdings, profile?.cryptoPrices || cryptoPriceMap, [], profile?.cryptoForexRate)
+  const totalAssets = cashAssets + cryptoAssets
   const totalDebts = getBuhayTotalDebts(accounts, debts)
   const netWorth = totalAssets - totalDebts
 
@@ -154,4 +152,3 @@ export default function AccountsAndDebts({ user, data, profile = {}, symbol, pri
     </div>
   )
 }
-

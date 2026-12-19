@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
 import { fsAddTransaction } from '../lib/firestore'
-import { enqueueOfflineTransaction, processOfflineQueue } from '../lib/offlineQueue'
+import { createOfflineTransactionId, enqueueOfflineTransaction, processOfflineQueue } from '../lib/offlineQueue'
 import {
   findPresetByLabel,
   getDefaultTransactionDraft,
@@ -29,6 +29,11 @@ function normalizeAmountInput(value) {
   return integerPart
 }
 
+function isRetryableNetworkError(error) {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return true
+  const code = String(error?.code || '').toLowerCase()
+  return ['unavailable', 'deadline-exceeded', 'network-request-failed'].some(value => code.endsWith(value))
+}
 
 
 export default function QuickAdd({ user, profile = {}, accounts = [], debts = [], symbol, onClose, onTypeChange, defaultType = 'expense', defaultDate, initialEntry = null }) {
@@ -92,8 +97,8 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
 
 
   useEffect(() => {
-    processOfflineQueue(accounts)
-  }, [accounts])
+    processOfflineQueue(user?.uid, accounts)
+  }, [user?.uid, accounts])
 
   useEffect(() => {
     if (!accountId && defaultAccountId) setAccountId(defaultAccountId)
@@ -231,14 +236,22 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
         accountBalanceLinked: Boolean(accountId),
         ...(isCreditCardAccount ? { billingCycle: billingCycle || 'auto' } : {}),
       }
+      const transactionId = createOfflineTransactionId()
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        enqueueOfflineTransaction(user.uid, col, payload)
+        if (!enqueueOfflineTransaction(user.uid, col, payload, transactionId)) {
+          throw new Error('Could not save this entry offline. Please try again when connected.')
+        }
       } else {
-        fsAddTransaction(user.uid, col, payload, accounts).catch(err => {
+        try {
+          await fsAddTransaction(user.uid, col, payload, accounts, transactionId)
+        } catch (err) {
+          if (!isRetryableNetworkError(err)) throw err
           console.error('Network failed while saving transaction. Queueing offline:', err)
-          enqueueOfflineTransaction(user.uid, col, payload)
-        })
+          if (!enqueueOfflineTransaction(user.uid, col, payload, transactionId)) {
+            throw new Error('The connection failed and this entry could not be saved offline.')
+          }
+        }
       }
 
       setDone(true)
@@ -259,10 +272,10 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
         setSaving(false)
         if (onClose) onClose()
       }, 600)
-    } catch {
+    } catch (err) {
       setSaving(false)
       setDone(false)
-      setError('Could not save this entry right now. Check your connection and try again.')
+      setError(err?.message || 'Could not save this entry right now. Check your connection and try again.')
     }
   }
   const color = isIncome ? 'var(--income)' : 'var(--expense)'

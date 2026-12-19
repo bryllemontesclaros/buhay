@@ -100,24 +100,43 @@ function getDeletableRestorePaths(value = '', preservedPaths = new Set()) {
   return [path]
 }
 
-async function fsWriteCollection(uid, col, rows = [], clearExisting = false) {
-  const targetCollection = userCol(uid, col)
-
-  if (clearExisting) {
-    const existing = await getDocs(targetCollection)
-    for (const snapshots of chunkList(existing.docs)) {
-      const batch = writeBatch(db)
-      snapshots.forEach(snapshot => batch.delete(snapshot.ref))
-      await batch.commit()
-    }
-  }
-
+async function fsWriteCollection(uid, col, rows = []) {
   for (const entries of chunkList(rows)) {
     const batch = writeBatch(db)
     entries.forEach(entry => {
-      const id = entry?._id || entry?.id || doc(targetCollection).id
+      const id = entry?._id || entry?.id
       batch.set(doc(db, 'users', uid, col, id), sanitizeRestoreDoc(entry))
     })
+    await batch.commit()
+  }
+}
+
+async function fsDeleteReplacedDocuments(originalDocs, rows) {
+  const retainedIds = new Set(rows.map(row => row._id || row.id))
+  const staleDocs = originalDocs.filter(snapshot => !retainedIds.has(snapshot.id))
+  for (const snapshots of chunkList(staleDocs)) {
+    const batch = writeBatch(db)
+    snapshots.forEach(snapshot => batch.delete(snapshot.ref))
+    await batch.commit()
+  }
+}
+
+async function fsRestoreCollectionSnapshot(uid, col, rows) {
+  const targetCollection = userCol(uid, col)
+  const current = await getDocs(targetCollection)
+  const retainedIds = new Set(rows.map(row => row._id))
+  for (const entries of chunkList(rows)) {
+    const batch = writeBatch(db)
+    entries.forEach(entry => batch.set(
+      doc(db, 'users', uid, col, entry._id),
+      sanitizeRestoreDoc(entry),
+    ))
+    await batch.commit()
+  }
+  const addedDocs = current.docs.filter(snapshot => !retainedIds.has(snapshot.id))
+  for (const snapshots of chunkList(addedDocs)) {
+    const batch = writeBatch(db)
+    snapshots.forEach(snapshot => batch.delete(snapshot.ref))
     await batch.commit()
   }
 }
@@ -150,31 +169,61 @@ export async function fsRestoreBackup(uid, backup = {}, mode = 'merge') {
     'portfolioHoldings',
   ]
 
-  if (clearExisting) {
-    const incomingReceiptPaths = collectRestoreAssetPaths(Array.isArray(backup.receipts) ? backup.receipts : [], ['imagePath', 'cleanedImagePath'])
+  const profileRef = doc(db, 'users', uid, 'profile', 'main')
+  const originalCollections = clearExisting
+    ? Object.fromEntries(await Promise.all(collections.map(async col => {
+      const snapshot = await getDocs(userCol(uid, col))
+      return [col, snapshot.docs.map(item => ({ ...item.data(), _id: item.id }))]
+    })))
+    : null
+  const originalProfile = clearExisting ? await getDoc(profileRef) : null
+  const restoreRows = Object.fromEntries(collections.map(col => [col,
+    (Array.isArray(backup[col]) ? backup[col] : []).map(entry => ({
+      ...entry,
+      _id: entry?._id || entry?.id || doc(userCol(uid, col)).id,
+    })),
+  ]))
 
-    const receiptsSnapshot = await getDocs(userCol(uid, 'receipts'))
+  try {
+    for (const col of collections) await fsWriteCollection(uid, col, restoreRows[col])
 
-    await Promise.all([
-      ...receiptsSnapshot.docs.flatMap(snapshot => {
-        const data = snapshot.data() || {}
-        return [
-          ...getDeletableRestorePaths(data.imagePath, incomingReceiptPaths).map(deleteReceiptAsset),
-          ...getDeletableRestorePaths(data.cleanedImagePath, incomingReceiptPaths).map(deleteReceiptAsset),
-        ]
-      }),
-    ])
-  }
+    if (clearExisting) {
+      await setDoc(profileRef, backup.profile || {})
+      for (const col of collections) {
+        const snapshot = await getDocs(userCol(uid, col))
+        await fsDeleteReplacedDocuments(snapshot.docs, restoreRows[col])
+      }
 
-  for (const col of collections) {
-    const rows = Array.isArray(backup[col]) ? backup[col] : []
-    await fsWriteCollection(uid, col, rows, clearExisting)
-  }
-
-  if (clearExisting) {
-    await setDoc(doc(db, 'users', uid, 'profile', 'main'), backup.profile || {})
-  } else if (backup.profile && typeof backup.profile === 'object') {
-    await setDoc(doc(db, 'users', uid, 'profile', 'main'), backup.profile, { merge: true })
+      const incomingReceiptPaths = collectRestoreAssetPaths(restoreRows.receipts, ['imagePath', 'cleanedImagePath'])
+      const previousReceiptRows = originalCollections.receipts || []
+      await Promise.all(previousReceiptRows.flatMap(row => [
+        ...getDeletableRestorePaths(row.imagePath, incomingReceiptPaths).map(deleteReceiptAsset),
+        ...getDeletableRestorePaths(row.cleanedImagePath, incomingReceiptPaths).map(deleteReceiptAsset),
+      ]))
+    } else if (backup.profile && typeof backup.profile === 'object') {
+      await setDoc(profileRef, backup.profile, { merge: true })
+    }
+  } catch (error) {
+    if (clearExisting) {
+      const rollbackErrors = []
+      for (const col of collections) {
+        try {
+          await fsRestoreCollectionSnapshot(uid, col, originalCollections[col] || [])
+        } catch (rollbackError) {
+          rollbackErrors.push(rollbackError)
+        }
+      }
+      try {
+        if (originalProfile?.exists()) await setDoc(profileRef, originalProfile.data())
+        else await deleteDoc(profileRef)
+      } catch (rollbackError) {
+        rollbackErrors.push(rollbackError)
+      }
+      if (rollbackErrors.length) {
+        throw new Error(`Backup restore failed, and rollback was incomplete: ${error.message}`)
+      }
+    }
+    throw error
   }
 }
 
@@ -256,4 +305,3 @@ export async function fsDeleteAccountData(uid) {
 
   await deleteDoc(doc(db, 'users', uid, 'profile', 'main'))
 }
-

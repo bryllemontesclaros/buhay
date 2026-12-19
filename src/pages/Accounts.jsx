@@ -12,7 +12,7 @@ import {
 import { getAccountSignedBalance, shouldAffectCurrentAccountBalance } from '../lib/finance'
 import { getBuhayTotalBalanceNow } from '../lib/balanceSystem'
 import { confirmApp, notifyApp } from '../lib/appFeedback'
-import { displayValue, fmt, maskMoney, today, validateAmount } from '../lib/utils'
+import { displayValue, fmt, maskMoney, normalizeDate, today, validateAmount } from '../lib/utils'
 import { getCachedPrices } from '../lib/crypto'
 import styles from './Page.module.css'
 import accStyles from './Accounts.module.css'
@@ -444,8 +444,13 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
     return [
       ...income.map(tx => ({ ...tx, type: 'income' })),
       ...expenses.map(tx => ({ ...tx, type: 'expense' })),
-    ].filter(tx => !tx?.accountBalanceApplied && shouldAffectCurrentAccountBalance(tx))
-  }, [accounts.length, data.expenses, data.income, user?.uid])
+      ...(Array.isArray(data.transfers) ? data.transfers : []).map(tx => ({ ...tx, type: 'transfer' })),
+    ].filter(tx => !tx?.accountBalanceApplied && (
+      tx.type === 'transfer'
+        ? Boolean(tx.fromAccountId && tx.toAccountId && normalizeDate(tx.date) && normalizeDate(tx.date) <= today())
+        : shouldAffectCurrentAccountBalance(tx)
+    ))
+  }, [accounts.length, data.expenses, data.income, data.transfers, user?.uid])
 
   async function applyDueLinkedEntries() {
     if (!user?.uid || !dueLinkedEntries.length || syncingDueEntries) return

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { fsCompleteOnboarding } from '../lib/firestore'
 import { notifyApp } from '../lib/appFeedback'
-import { CURRENCIES, RECUR_OPTIONS, fmt } from '../lib/utils'
+import { CURRENCIES, RECUR_OPTIONS, fmt, today } from '../lib/utils'
 import styles from './Onboarding.module.css'
 import BrandLogo from '../components/BrandLogo'
 
@@ -38,14 +38,8 @@ function createDefaultAccount(id, name, type, color, balance = '') {
 export default function Onboarding({ user, onComplete }) {
   const [step, setStep] = useState(0)
   const [currency, setCurrency] = useState('PHP')
-  const [accounts, setAccounts] = useState([
-    createDefaultAccount('acc-1', 'Cash & E-Wallets', 'Cash', '#22d87a', '5000'),
-    createDefaultAccount('acc-2', 'Main Checking Account', 'Bank', '#6eb5ff', '25000'),
-  ])
-  const [bills, setBills] = useState([
-    { id: 'bill-1', desc: 'Rent / Housing', amount: '12000', due: '1', recur: 'monthly', type: 'expense', cat: 'Housing' },
-    { id: 'bill-2', desc: 'Electricity & Internet', amount: '4500', due: '18', recur: 'monthly', type: 'expense', cat: 'Utilities' },
-  ])
+  const [accounts, setAccounts] = useState([])
+  const [bills, setBills] = useState([])
   const [saving, setSaving] = useState(false)
 
   const curr = CURRENCIES.find(c => c.code === currency) || CURRENCIES[0]
@@ -124,8 +118,10 @@ export default function Onboarding({ user, onComplete }) {
 
       const formattedBills = bills
         .filter(b => b.desc.trim() && Number(b.amount) > 0)
+        .filter(b => b.type !== 'income')
         .map(b => ({
           _id: b.id,
+          name: b.desc.trim(),
           desc: b.desc.trim(),
           amount: Number(b.amount) || 0,
           due: Number(b.due) || 1,
@@ -133,6 +129,40 @@ export default function Onboarding({ user, onComplete }) {
           type: b.type || 'expense',
           cat: b.cat || 'General',
         }))
+
+      const formattedIncome = bills
+        .filter(b => b.type === 'income' && b.desc.trim() && Number(b.amount) > 0)
+        .map(b => {
+          const day = Math.min(31, Math.max(1, Number(b.due) || 1))
+          const now = new Date(`${today()}T00:00:00`)
+          let year = now.getFullYear()
+          let month = now.getMonth()
+          const makeDate = (y, m) => {
+            const lastDay = new Date(y, m + 1, 0).getDate()
+            return `${y}-${String(m + 1).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`
+          }
+          if (makeDate(year, month) < today()) {
+            month += 1
+            if (month > 11) {
+              month = 0
+              year += 1
+            }
+          }
+          const date = makeDate(year, month)
+          return {
+            _id: b.id,
+            desc: b.desc.trim(),
+            amount: Number(b.amount),
+            date,
+            startDate: date,
+            recur: b.recur || 'monthly',
+            type: 'income',
+            active: true,
+            isRecurringTemplate: true,
+            paymentStatus: 'unpaid',
+            accountBalanceLinked: false,
+          }
+        })
 
       const payload = {
         profile: {
@@ -143,6 +173,7 @@ export default function Onboarding({ user, onComplete }) {
         },
         accounts: formattedAccounts,
         bills: formattedBills,
+        income: formattedIncome,
       }
 
       await fsCompleteOnboarding(user.uid, payload)
@@ -305,7 +336,7 @@ export default function Onboarding({ user, onComplete }) {
             <div className={styles.stepWrap}>
               <div className={styles.kicker}>Step 3 of 4</div>
               <h1 className={styles.stepTitle}>Add recurring bills & commitments</h1>
-              <p className={styles.stepSub}>Your calendar automatically forecasts safe daily spend and alerts you before these bills land.</p>
+              <p className={styles.stepSub}>Add only the income and bills you want included in your forecast.</p>
 
               <div className={styles.presetChipWrap}>
                 <span className={styles.presetLabel}>Quick Add:</span>
@@ -336,7 +367,7 @@ export default function Onboarding({ user, onComplete }) {
                         aria-label="Bill description"
                       />
                       <div className={styles.billDueWrap}>
-                        <label htmlFor={`bill-due-${bill.id}`}>Due Day:</label>
+                        <label htmlFor={`bill-due-${bill.id}`}>{bill.type === 'income' ? 'Pay Day:' : 'Due Day:'}</label>
                         <input
                           id={`bill-due-${bill.id}`}
                           type="number"
@@ -345,7 +376,7 @@ export default function Onboarding({ user, onComplete }) {
                           className={styles.inputDue}
                           value={bill.due}
                           onChange={e => updateBill(bill.id, 'due', e.target.value)}
-                          aria-label={`${bill.desc || 'Bill'} due day of month`}
+                          aria-label={`${bill.desc || (bill.type === 'income' ? 'Income' : 'Bill')} ${bill.type === 'income' ? 'pay' : 'due'} day of month`}
                         />
                       </div>
                       <div className={styles.balanceInputWrap}>

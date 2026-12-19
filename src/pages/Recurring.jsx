@@ -5,7 +5,7 @@ import { confirmApp, notifyApp } from '../lib/appFeedback'
 import { RECUR_OPTIONS, fmt, playTick, formatDisplayDate, displayValue, maskMoney, today } from '../lib/utils'
 import styles from './Page.module.css'
 import sStyles from './Recurring.module.css'
-import { getVirtualBills } from '../lib/bills'
+import { getBillOccurrencesForMonth, getVirtualBills, isBillPaidForPeriod } from '../lib/bills'
 import { getRecurringOccurrenceKey } from '../lib/recurrence'
 import Bills from './Bills'
 
@@ -34,6 +34,7 @@ function getMonthlyEquivalent(amount, freq = 'monthly') {
 export default function Recurring({ user, data, symbol, privacyMode = false, billPaymentTarget, subTab = '' }) {
   const s = symbol || '₱'
   const money = value => displayValue(privacyMode, fmt(value, s), maskMoney(s))
+  const todayKey = today()
   
   // Default to bills tab if arriving via a bill payment deep-link, otherwise check localStorage or default to bills
   const requestedTab = RECURRING_TABS.has(subTab)
@@ -98,16 +99,27 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
     
     // Add manual bills to obligations & calculate due this week
     let weekDueSum = 0
-    const todayDate = new Date()
-    const currentDay = todayDate.getDate()
-    
+    const todayDate = new Date(`${todayKey}T00:00:00`)
+    const weekEndDate = new Date(todayDate)
+    weekEndDate.setDate(weekEndDate.getDate() + 7)
+    const startKey = todayKey
+    const endKey = `${weekEndDate.getFullYear()}-${String(weekEndDate.getMonth() + 1).padStart(2, '0')}-${String(weekEndDate.getDate()).padStart(2, '0')}`
+    const months = [{ year: todayDate.getFullYear(), month: todayDate.getMonth() }]
+    if (weekEndDate.getMonth() !== todayDate.getMonth() || weekEndDate.getFullYear() !== todayDate.getFullYear()) {
+      months.push({ year: weekEndDate.getFullYear(), month: weekEndDate.getMonth() })
+    }
+
     if (data?.bills) {
       data.bills.forEach(bill => {
+        if (bill.active === false || bill.paused === true) return
         obligationsMonthly += getMonthlyEquivalent(bill.amount, bill.freq)
-        const due = Number(bill.due)
-        if (due >= currentDay && due <= currentDay + 7) {
-          weekDueSum += Number(bill.amount) || 0
-        }
+        months.forEach(({ year, month }) => {
+          getBillOccurrencesForMonth(bill, year, month).forEach(date => {
+            if (date >= startKey && date <= endKey && !isBillPaidForPeriod(bill, date)) {
+              weekDueSum += Number(bill.amount) || 0
+            }
+          })
+        })
       })
     }
     
@@ -126,7 +138,7 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
       },
       dueThisWeek: weekDueSum
     }
-  }, [data?.income, data?.expenses, data?.bills])
+  }, [data?.income, data?.expenses, data?.bills, todayKey])
 
   // Stop Recurrence Handler
   async function handleStopRecurrence(tx) {
@@ -212,6 +224,7 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
     freq: 'monthly',
     due: '1',
     accountId: '',
+    startDate: today(),
   })
   const [savingAdd, setSavingAdd] = useState(false)
 
@@ -224,6 +237,7 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
       freq: 'monthly',
       due: String(new Date().getDate()),
       accountId: data?.accounts?.[0]?._id || '',
+      startDate: today(),
     })
     setShowAddModal(true)
   }
@@ -265,9 +279,11 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
           isBill: false,
           active: true,
           paused: false,
-          startDate: today(),
+          isRecurringTemplate: true,
+          paymentStatus: 'unpaid',
+          startDate: addForm.startDate,
           endDate: '',
-          date: today(),
+          date: addForm.startDate,
           type: 'expense',
           accountId: addForm.accountId || '',
         }
@@ -283,9 +299,11 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
           isBill: false,
           active: true,
           paused: false,
-          startDate: today(),
+          isRecurringTemplate: true,
+          paymentStatus: 'unpaid',
+          startDate: addForm.startDate,
           endDate: '',
-          date: today(),
+          date: addForm.startDate,
           type: 'income',
           accountId: addForm.accountId || '',
         }
@@ -602,6 +620,20 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
                   </div>
                 )}
               </div>
+
+              {addForm.kind !== 'bill' && (
+                <div className={sStyles.field}>
+                  <label className={sStyles.fieldLabel} htmlFor="recurring-start-date">First occurrence</label>
+                  <input
+                    id="recurring-start-date"
+                    className={sStyles.fieldInput}
+                    type="date"
+                    value={addForm.startDate}
+                    onChange={e => setAddForm(f => ({ ...f, startDate: e.target.value }))}
+                    required
+                  />
+                </div>
+              )}
 
               <div className={sStyles.field}>
                 <label className={sStyles.fieldLabel} htmlFor="recurring-account">Linked Account</label>

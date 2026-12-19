@@ -64,6 +64,12 @@ export default function CryptoPortfolio({
     const cached = getCachedPrices()
     return cached?.data || {}
   })
+  const [forexRate, setForexRate] = useState(() => {
+    const cachedRate = Number(getCachedPrices()?.forexRate)
+    return Number(profile?.cryptoForexRate) > 0
+      ? Number(profile.cryptoForexRate)
+      : (cachedRate > 0 ? cachedRate : DEFAULT_FOREX_RATE)
+  })
 
   // Sync if profile.cryptoPrices updates from Firestore
   useEffect(() => {
@@ -74,6 +80,10 @@ export default function CryptoPortfolio({
       }))
     }
   }, [profile?.cryptoPrices])
+
+  useEffect(() => {
+    if (Number(profile?.cryptoForexRate) > 0) setForexRate(Number(profile.cryptoForexRate))
+  }, [profile?.cryptoForexRate])
 
   const [filterTab, setFilterTab] = useState('active') // 'active' | 'all'
 
@@ -233,6 +243,7 @@ export default function CryptoPortfolio({
   // Quick Price Update Modal State
   const [showPriceModal, setShowPriceModal] = useState(false)
   const [priceForm, setPriceForm] = useState({})
+  const [forexRateForm, setForexRateForm] = useState(String(forexRate))
 
   // Add / Edit Holding Modal State
   const [showHoldingModal, setShowHoldingModal] = useState(false)
@@ -251,8 +262,8 @@ export default function CryptoPortfolio({
 
   // Calculate overall metrics
   const metrics = useMemo(() => {
-    return calculatePortfolioMetrics(holdings, userPrices, vsCurrency, DEFAULT_FOREX_RATE)
-  }, [holdings, userPrices, vsCurrency])
+    return calculatePortfolioMetrics(holdings, userPrices, vsCurrency, forexRate)
+  }, [holdings, userPrices, vsCurrency, forexRate])
 
   // Sync prices with parent listeners
   useEffect(() => {
@@ -274,6 +285,7 @@ export default function CryptoPortfolio({
     })
 
     setPriceForm(initial)
+    setForexRateForm(String(forexRate))
     setShowPriceModal(true)
   }
 
@@ -288,17 +300,22 @@ export default function CryptoPortfolio({
     }))
   }
 
+  function handleForexRateChange(value) {
+    setForexRateForm(value)
+  }
+
   function saveQuickPrices() {
     playTick()
     const updated = { ...userPrices }
     const isUsd = vsCurrency === 'USD'
+    const nextForexRate = Number(forexRateForm) > 0 ? Number(forexRateForm) : forexRate
 
     Object.entries(priceForm).forEach(([coinKey, priceVal]) => {
       const p = parseFloat(priceVal) || 0
       if (p > 0) {
         const quoteObj = {
-          usd: isUsd ? p : p / DEFAULT_FOREX_RATE,
-          php: isUsd ? p * DEFAULT_FOREX_RATE : p,
+          usd: isUsd ? p : p / nextForexRate,
+          php: isUsd ? p * nextForexRate : p,
           source: 'manual',
           updatedAt: Date.now(),
         }
@@ -309,9 +326,10 @@ export default function CryptoPortfolio({
     })
 
     setUserPrices(updated)
-    setCachedPrices(updated, DEFAULT_FOREX_RATE)
+    setForexRate(nextForexRate)
+    setCachedPrices(updated, nextForexRate)
     if (user?.uid) {
-      fsSetProfile(user.uid, { cryptoPrices: updated }).catch(e => console.warn('[crypto] Cloud sync error:', e))
+      fsSetProfile(user.uid, { cryptoPrices: updated, cryptoForexRate: nextForexRate }).catch(e => console.warn('[crypto] Cloud sync error:', e))
     }
     setShowPriceModal(false)
     notifyApp({ title: 'Prices updated', message: 'Portfolio recalculated with your manual prices.', tone: 'positive' })
@@ -375,13 +393,13 @@ export default function CryptoPortfolio({
       let resolvedCurrentPrice = ''
       if (quote && (quote.usd !== undefined || quote.php !== undefined)) {
         resolvedCurrentPrice = isUsd 
-          ? (quote.usd ?? (quote.php ? quote.php / DEFAULT_FOREX_RATE : ''))
-          : (quote.php ?? (quote.usd ? quote.usd * DEFAULT_FOREX_RATE : ''))
+          ? (quote.usd ?? (quote.php ? quote.php / forexRate : ''))
+          : (quote.php ?? (quote.usd ? quote.usd * forexRate : ''))
       } else if (Number(h.currentPrice) > 0) {
         if (vsCurrency === 'PHP' && isUsd) {
-          resolvedCurrentPrice = Number(h.currentPrice) / DEFAULT_FOREX_RATE
+          resolvedCurrentPrice = Number(h.currentPrice) / forexRate
         } else if (vsCurrency === 'USD' && !isUsd) {
-          resolvedCurrentPrice = Number(h.currentPrice) * DEFAULT_FOREX_RATE
+          resolvedCurrentPrice = Number(h.currentPrice) * forexRate
         } else {
           resolvedCurrentPrice = h.currentPrice
         }
@@ -484,8 +502,8 @@ export default function CryptoPortfolio({
       if (currentP > 0) {
         const isUsd = (holdingForm.buyCurrency || vsCurrency) === 'USD'
         const quoteObj = {
-          usd: isUsd ? currentP : currentP / DEFAULT_FOREX_RATE,
-          php: isUsd ? currentP * DEFAULT_FOREX_RATE : currentP,
+          usd: isUsd ? currentP : currentP / forexRate,
+          php: isUsd ? currentP * forexRate : currentP,
           source: 'manual',
           updatedAt: Date.now(),
         }
@@ -499,9 +517,9 @@ export default function CryptoPortfolio({
           [symLower]: quoteObj,
         }
         setUserPrices(updated)
-        setCachedPrices(updated, DEFAULT_FOREX_RATE)
+        setCachedPrices(updated, forexRate)
         if (user?.uid) {
-          fsSetProfile(user.uid, { cryptoPrices: updated }).catch(e => console.warn('[crypto] Cloud sync error:', e))
+          fsSetProfile(user.uid, { cryptoPrices: updated, cryptoForexRate: forexRate }).catch(e => console.warn('[crypto] Cloud sync error:', e))
         }
       }
 
@@ -915,10 +933,33 @@ export default function CryptoPortfolio({
           </div>
 
             <div className={styles.quickPriceDesc}>
-              Enter the current price you want Buhay to use for each token. These prices are saved to your profile and used for portfolio value, P&L, and crypto transfer previews.
+              Enter the current price for each token and the USD-to-PHP rate used for conversion. Values are saved to your profile and used for portfolio totals and transfer previews.
             </div>
 
             <div className={styles.quickPriceList}>
+              <div className={styles.quickPriceItem}>
+                <div className={styles.quickPriceCoin}>
+                  <div>
+                    <div className={styles.quickPriceSymbol}>USD to PHP</div>
+                    <div className={styles.quickPriceQty}>Manual conversion rate</div>
+                  </div>
+                </div>
+                <div className={styles.quickPriceInputWrap}>
+                  <div className={styles.inputPrefixWrap}>
+                    <span className={styles.inputPrefix}>$1 = ₱</span>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      className={styles.quickInput}
+                      value={forexRateForm}
+                      onChange={e => handleForexRateChange(e.target.value)}
+                      aria-label="US dollar to Philippine peso exchange rate"
+                    />
+                  </div>
+                  <div className={styles.quickItemTotal}>Used only for currency conversion</div>
+                </div>
+              </div>
               {metrics.holdings.map(h => {
                 const key = h.coinId || h.symbol.toLowerCase()
                 const val = priceForm[key] !== undefined ? priceForm[key] : (h.currentPrice || '')

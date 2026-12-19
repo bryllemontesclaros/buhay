@@ -210,7 +210,7 @@ export function getBuhayTotalSavings(savings = []) {
   return sumBy(safeSavings, s => s.balance)
 }
 
-export function getBuhayTotalAssets(accounts = [], holdings = [], livePrices = null, savings = []) {
+export function getBuhayTotalAssets(accounts = [], holdings = [], livePrices = null, savings = [], forexRateOverride = null) {
   const safeAccounts = Array.isArray(accounts) ? accounts.filter(Boolean) : []
   const accountsSum = sumBy(
     safeAccounts.filter(acc => acc?.type !== 'Credit Card'),
@@ -219,7 +219,7 @@ export function getBuhayTotalAssets(accounts = [], holdings = [], livePrices = n
 
   const safeHoldings = Array.isArray(holdings) ? holdings.filter(Boolean) : []
   let prices = livePrices
-  let forexRate = DEFAULT_FOREX_RATE
+  let forexRate = Number(forexRateOverride) > 0 ? Number(forexRateOverride) : DEFAULT_FOREX_RATE
   if (!prices && typeof window !== 'undefined') {
     try {
       const raw = localStorage.getItem('buhay_crypto_prices_v7')
@@ -246,20 +246,20 @@ export function getBuhayTotalAssets(accounts = [], holdings = [], livePrices = n
         livePriceInPhp = parseFloat(quote.usd) * forexRate
       } else {
         const rawPrice = parseFloat(h?.currentPrice ?? h?.livePrice ?? h?.buyPrice ?? h?.price ?? 0) || 0
-        const isUsd = (h?.currency || '').toUpperCase() === 'USD' || rawPrice < 10000
+        const isUsd = (h?.currency || '').toUpperCase() === 'USD'
         livePriceInPhp = isUsd ? rawPrice * forexRate : rawPrice
       }
     }
     return sum + (qty * livePriceInPhp)
   }, 0)
 
-  const savingsSum = getBuhayTotalSavings(savings)
-
-  return accountsSum + holdingsSum + savingsSum
+  // Savings goals earmark cash already included in account balances; do not
+  // count the goal progress as a second asset.
+  return accountsSum + holdingsSum
 }
 
 export function getBuhayNetWorth(accounts = [], debts = [], savings = [], holdings = [], targetDate = null) {
-  return getBuhayTotalAssets(accounts, holdings, null, savings) - getBuhayTotalDebts(accounts, debts, targetDate)
+  return getBuhayTotalAssets(accounts, holdings) - getBuhayTotalDebts(accounts, debts, targetDate)
 }
 
 export function getCurrentBalance(accounts = [], debts = []) {

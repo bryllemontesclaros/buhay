@@ -4,6 +4,7 @@ import BrandLogo from '../components/BrandLogo'
 import { signOut } from 'firebase/auth'
 import { auth, getVerificationEmailErrorMessage, sendVerificationEmailSafe } from '../lib/firebase'
 import { fsSetProfile, fsSyncDueLinkedTransactions, listenCol, listenProfile } from '../lib/firestore'
+import { processOfflineQueue } from '../lib/offlineQueue'
 import { getInitials, getCurrencySymbol, today, playTick } from '../lib/utils'
 import { getReferenceRates } from '../lib/currencyRates'
 import { notifyApp } from '../lib/appFeedback'
@@ -473,6 +474,14 @@ export default function AppShell({ user }) {
   }, [user])
 
   useEffect(() => {
+    if (!user?.uid) return undefined
+    const syncOfflineQueue = () => processOfflineQueue(user.uid, data.accounts)
+    syncOfflineQueue()
+    window.addEventListener('online', syncOfflineQueue)
+    return () => window.removeEventListener('online', syncOfflineQueue)
+  }, [user?.uid, data.accounts])
+
+  useEffect(() => {
     if (!profile?.currency) return
     const base = String(profile.currency).toUpperCase()
     setExchangeRates(getReferenceRates(base))
@@ -498,7 +507,12 @@ export default function AppShell({ user }) {
       return [
         ...data.income.map(tx => ({ ...tx, type: 'income' })),
         ...data.expenses.map(tx => ({ ...tx, type: 'expense' })),
-      ].filter(tx => tx.accountBalanceLinked && tx.accountId && !tx.accountBalanceApplied)
+        ...data.transfers.map(tx => ({ ...tx, type: 'transfer' })),
+      ].filter(tx => !tx.accountBalanceApplied && (
+        tx.type === 'transfer'
+          ? tx.fromAccountId && tx.toAccountId
+          : tx.accountBalanceLinked && tx.accountId
+      ))
     }
 
     function attemptSync(reason = 'auto') {
@@ -552,7 +566,7 @@ export default function AppShell({ user }) {
       window.removeEventListener('online', handleOnline)
       document.removeEventListener('visibilitychange', handleVisibility)
     }
-  }, [user, data.accounts, data.expenses, data.income])
+  }, [user, data.accounts, data.expenses, data.income, data.transfers])
 
   const symbol = getCurrencySymbol(profile.currency || 'PHP')
   const [privacyMode, setPrivacyMode] = useState(() => {

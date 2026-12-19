@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { getProjectedLedger } from './src/lib/projectedLedger.js'
-import { getCalendarCashBalance } from './src/lib/finance.js'
+import { getBuhayTotalAssets, getCalendarCashBalance } from './src/lib/finance.js'
 import { getBillOccurrencesForMonth, getBillPeriodKey } from './src/lib/bills.js'
 import { getRecurringDates } from './src/lib/recurrence.js'
 
@@ -67,6 +67,91 @@ assert.equal(projected.entries.filter(entry => entry.occurrenceIdentity?.startsW
 assert.equal(projected.entries.filter(entry => entry.occurrenceIdentity?.startsWith('schedule:expense-schedule')).length, 1)
 assert.equal(projected.daily['2026-12-10'].closingBalance, 1050)
 assert.equal(projected.daily['2026-12-31'].closingBalance, 1050)
+
+const scheduledIncome = getProjectedLedger({
+  data: {
+    accounts: [{ _id: 'cash', type: 'Bank', balance: 1000 }],
+    income: [{
+      _id: 'salary-template',
+      desc: 'Salary',
+      amount: 200,
+      date: '2026-12-05',
+      recur: 'monthly',
+      isRecurringTemplate: true,
+      accountId: 'cash',
+    }],
+    expenses: [],
+    bills: [],
+    transfers: [],
+  },
+  startDate: '2026-12-01',
+  endDate: '2026-12-31',
+  anchorDate: '2026-11-30',
+})
+assert.equal(scheduledIncome.entries.filter(entry => entry.occurrenceIdentity === 'schedule:salary-template:2026-12-05').length, 1)
+assert.equal(scheduledIncome.daily['2026-12-05'].closingBalance, 1200)
+
+const futureManualTransaction = getProjectedLedger({
+  data: {
+    accounts: [{ _id: 'cash', type: 'Bank', balance: 1000 }],
+    income: [{ _id: 'planned-income', amount: 100, date: '2026-12-02', accountId: 'cash', paymentStatus: 'paid' }],
+    expenses: [],
+    bills: [],
+    transfers: [],
+  },
+  startDate: '2026-12-01',
+  endDate: '2026-12-03',
+  anchorDate: '2026-12-01',
+})
+assert.equal(futureManualTransaction.entries[0].status, 'projected')
+assert.equal(futureManualTransaction.daily['2026-12-02'].closingBalance, 1100)
+
+const unpaidBill = {
+  ...bill,
+  due: 10,
+}
+const unpaidBillLedger = getProjectedLedger({
+  data: {
+    ...baseData,
+    income: [],
+    expenses: [{
+      _id: 'unpaid-water',
+      desc: 'Water',
+      amount: 200,
+      cat: 'Bills',
+      date: '2026-12-10',
+      billId: unpaidBill._id,
+      billPeriodKey: getBillPeriodKey(unpaidBill, '2026-12-10'),
+      accountId: 'cash',
+      paymentStatus: 'unpaid',
+    }],
+    bills: [unpaidBill],
+  },
+  startDate: '2026-12-01',
+  endDate: '2026-12-31',
+  anchorDate: '2026-12-01',
+  startingBalance: 1000,
+})
+assert.equal(unpaidBillLedger.daily['2026-12-10'].closingBalance, 800)
+assert.equal(unpaidBillLedger.entries.filter(entry => entry.occurrenceIdentity === `bill:${unpaidBill._id}:${getBillPeriodKey(unpaidBill, '2026-12-10')}`).length, 1)
+assert.equal(unpaidBillLedger.summary.projectedNetCashflow, -200)
+
+const sameDayUnpaid = getProjectedLedger({
+  data: {
+    accounts: [{ _id: 'cash', type: 'Bank', balance: 1000 }],
+    income: [],
+    expenses: [{ _id: 'same-day-unpaid', amount: 200, date: '2026-12-01', accountId: 'cash', paymentStatus: 'unpaid' }],
+    bills: [],
+    transfers: [],
+  },
+  startDate: '2026-12-01',
+  endDate: '2026-12-01',
+  anchorDate: '2026-12-01',
+})
+assert.equal(sameDayUnpaid.daily['2026-12-01'].closingBalance, 1000)
+assert.equal(getBuhayTotalAssets([{ type: 'Bank', balance: 100 }], [], null, [{ balance: 100 }]), 100)
+assert.equal(getBuhayTotalAssets([], [{ quantity: 1, currentPrice: 200, currency: 'PHP' }], null, [], 60), 200)
+assert.equal(getBuhayTotalAssets([], [{ quantity: 1, currentPrice: 200, currency: 'USD' }], null, [], 60), 12000)
 
 const paidBillData = {
   ...baseData,

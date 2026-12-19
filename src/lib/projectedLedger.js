@@ -66,8 +66,8 @@ function getEntryImpact(tx, type, accountLookup) {
   if (!amount) return { cashImpact: 0, debtImpact: 0 }
 
   if (type === 'transfer') {
-    const outgoing = isLiquidAccount(accountLookup, tx.fromAccountId) ? -amount : 0
-    const incoming = isLiquidAccount(accountLookup, tx.toAccountId) ? amount : 0
+    const outgoing = tx.fromAccountId && isLiquidAccount(accountLookup, tx.fromAccountId) ? -amount : 0
+    const incoming = tx.toAccountId && isLiquidAccount(accountLookup, tx.toAccountId) ? amount : 0
     return { cashImpact: outgoing + incoming, debtImpact: 0 }
   }
 
@@ -172,6 +172,7 @@ export function getProjectedLedger({
   const projectedIdentitySet = new Set()
 
   const addActual = (tx, type) => {
+    if (tx.isRecurringTemplate === true) return
     const date = normalizeDate(tx.date)
     if (!date || !isDateInRange(date, normalizedStart, normalizedEnd)) return
     const identity = tx.billId && tx.billPeriodKey
@@ -179,8 +180,16 @@ export function getProjectedLedger({
       : getScheduleIdentity(tx, normalizeDate(tx.recurrenceOccurrenceKey || date))
     if (identity && actualIdentitySet.has(identity)) return
     if (identity) actualIdentitySet.add(identity)
-    entries.push(makeEntry({ ...tx, date }, type, isPaid(tx) ? PROJECTED_LEDGER_STATUS.ACTUAL : PROJECTED_LEDGER_STATUS.UNPAID, 'actual', accountLookup, {
+    const paid = isPaid(tx)
+    const status = !paid
+      ? PROJECTED_LEDGER_STATUS.UNPAID
+      : (date > normalizedAnchor ? PROJECTED_LEDGER_STATUS.PROJECTED : PROJECTED_LEDGER_STATUS.ACTUAL)
+    const unpaidImpact = !paid && date > normalizedAnchor
+      ? getEntryImpact(tx, type, accountLookup)
+      : { cashImpact: 0, debtImpact: 0 }
+    entries.push(makeEntry({ ...tx, date }, type, status, 'actual', accountLookup, {
       occurrenceIdentity: identity,
+      ...(!paid ? unpaidImpact : {}),
     }))
   }
 
@@ -284,7 +293,10 @@ export function getProjectedLedger({
       unpaidCount: unpaidEntries.length,
       openingBalance: daily[normalizedStart]?.openingBalance ?? runningBalance,
       closingBalance: daily[normalizedEnd]?.closingBalance ?? runningBalance,
-      projectedNetCashflow: projectedEntries.reduce((sum, entry) => sum + (entry.cashImpact || 0), 0),
+      projectedNetCashflow: entries
+        .filter(entry => entry.status === PROJECTED_LEDGER_STATUS.PROJECTED
+          || (entry.status === PROJECTED_LEDGER_STATUS.UNPAID && entry.date > normalizedAnchor))
+        .reduce((sum, entry) => sum + (entry.cashImpact || 0), 0),
     },
   }
 }

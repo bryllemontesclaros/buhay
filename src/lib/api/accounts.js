@@ -112,8 +112,11 @@ export async function fsTransferAccounts(uid, transfer = {}, accounts = []) {
 
   const transferRef = doc(userCol(uid, 'transfers'))
   const batch = writeBatch(db)
-  batch.update(getAccountRef(uid, fromAccountId), { balance: increment(getTransferOutDelta(fromAccount, amount)) })
-  batch.update(getAccountRef(uid, toAccountId), { balance: increment(getTransferInDelta(toAccount, amount)) })
+  const accountBalanceApplied = date <= today()
+  if (accountBalanceApplied) {
+    batch.update(getAccountRef(uid, fromAccountId), { balance: increment(getTransferOutDelta(fromAccount, amount)) })
+    batch.update(getAccountRef(uid, toAccountId), { balance: increment(getTransferInDelta(toAccount, amount)) })
+  }
   batch.set(transferRef, {
     amount,
     date,
@@ -123,6 +126,7 @@ export async function fsTransferAccounts(uid, transfer = {}, accounts = []) {
     toAccountName: toAccount.name || '',
     desc: transfer.desc || 'transfer',
     type: 'transfer',
+    accountBalanceApplied,
     source: transfer.source || 'manual',
     createdAt: Date.now(),
   })
@@ -142,10 +146,11 @@ export async function fsDeleteTransfer(uid, transfer, accounts = []) {
   const fromAccount = accountLookup.get(fromAccountId)
   const toAccount = accountLookup.get(toAccountId)
 
-  if (fromAccount) {
+  const accountBalanceApplied = transfer.accountBalanceApplied !== false
+  if (accountBalanceApplied && fromAccount) {
     queueAccountAdjustment(adjustments, fromAccountId, -getTransferOutDelta(fromAccount, amount))
   }
-  if (toAccount) {
+  if (accountBalanceApplied && toAccount) {
     queueAccountAdjustment(adjustments, toAccountId, -getTransferInDelta(toAccount, amount))
   }
 
@@ -210,5 +215,4 @@ export async function fsClearDailyBalanceOverrideAudited(uid, dateKey, meta = {}
   await fsClearDailyBalanceOverride(uid, dateKey)
   await fsLogBalanceOverride(uid, { ...meta, action: 'clear', dateKey, amount: 0 })
 }
-
 
