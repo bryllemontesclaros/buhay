@@ -1982,7 +1982,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                       {`−${fmt(selectedDayExpense, s)}`}
                     </span>
                     <span style={{ color: 'var(--text3)' }}>·</span>
-                    <span style={{ color: selectedDayNet >= 0 ? 'var(--blue)' : 'var(--red)', fontWeight: 600 }}>
+                    <span style={{ color: selectedDayNet >= 0 ? 'var(--income)' : 'var(--red)', fontWeight: 600 }}>
                       {`Net ${fmt(selectedDayNet, s)}`}
                     </span>
                   </div>

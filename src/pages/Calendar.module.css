@@ -1937,6 +1937,252 @@
     transform: translateY(0);
   }
 }
+
+/* Impeccable Operate direction: make the forecast the workspace's main instrument. */
+.page {
+  width: 100%;
+  max-width: none;
+  padding: 22px 24px 32px;
+  gap: 16px;
+  background: transparent;
+}
+
+.calendarCard {
+  width: 100%;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.calHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border2);
+  border-radius: 0;
+  background: transparent;
+}
+
+.calHeaderTop {
+  align-items: center;
+  gap: 12px;
+}
+
+.nav { gap: 8px; }
+.navBtn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  max-width: 36px;
+  max-height: 36px;
+  flex-basis: 36px;
+  border-radius: 6px;
+  border-color: var(--border);
+  color: var(--text2);
+}
+.navBtn:hover { transform: none; border-color: var(--border2); background: var(--surface2); }
+.monthJumpWrap { padding: 6px 8px; border-radius: 6px; }
+.monthLabel { font-size: 18px; letter-spacing: 0; }
+.todayNavBtn { min-height: 36px; padding-inline: 13px; border-radius: 6px; }
+.viewToggleWrap { border-radius: 6px; background: var(--surface2); }
+.viewToggleBtn { min-height: 32px; border-radius: 4px; }
+.viewToggleActive { background: var(--surface); box-shadow: 0 1px 2px rgba(20, 52, 39, 0.12); }
+.calHeaderBottom { justify-content: flex-start; gap: 8px; }
+.monthLowestChip,
+.monthNetChip {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.monthNetChip { gap: 8px; }
+
+.monthBoard { gap: 18px; align-items: stretch; }
+.calendarMain { min-width: 0; }
+.dayNames { gap: 5px; margin-bottom: 5px; }
+.dayName { padding: 5px 0; color: var(--text3); font-size: 10px; }
+.grid { gap: 5px; }
+.cell {
+  min-height: 86px;
+  padding: 7px 7px 8px;
+  align-items: stretch;
+  gap: 4px;
+  border-color: var(--border);
+  border-radius: 6px;
+  text-align: left;
+}
+.cell:hover { border-color: var(--border2); background: var(--surface2); }
+.cellTop { justify-content: flex-start; }
+.dateNum { width: 22px; height: 22px; border-radius: 4px; font-size: 12px; }
+.today { background: color-mix(in srgb, var(--accent) 10%, var(--surface)) !important; border-color: var(--accent) !important; }
+.todayDateBadge { background: #087a56 !important; color: #ffffff !important; }
+.selectedCell { background: color-mix(in srgb, var(--accent) 12%, var(--surface)) !important; border-color: var(--accent) !important; box-shadow: inset 0 0 0 1px var(--accent) !important; }
+.activityDots { justify-content: flex-start; min-height: 6px; margin: auto 0 1px; }
+.activityDotsSpacer { min-height: 6px; margin: auto 0 1px; }
+.cellBalance {
+  display: flex;
+  align-items: baseline;
+  align-self: flex-start;
+  width: 100%;
+  max-width: 100%;
+  color: var(--text2);
+  font-size: 10px;
+  line-height: 1.1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-line-clamp: unset;
+}
+.balanceCurrency { flex: 0 0 auto; }
+.cellDanger { background: color-mix(in srgb, var(--red) 6%, var(--surface)) !important; }
+.cellLowestDip::after { bottom: 4px; width: 18px; height: 2px; }
+
+.dayPanel {
+  position: sticky;
+  top: 12px;
+  margin-top: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(18, 45, 34, 0.05);
+}
+.dayPanelTop { padding: 15px 16px 12px; border-bottom: 1px solid var(--border); }
+.dayPanelBody { padding: 12px 16px 18px; }
+.dayPanelTitle { font-size: 22px; line-height: 1.2; }
+.dayPanelTodayBadge { padding: 3px 7px; border-radius: 4px; background: var(--accent-dim); color: var(--accent); letter-spacing: 0; }
+.dayBalanceCard { margin-top: 8px; gap: 6px; }
+.daySummary { gap: 7px; padding-bottom: 10px; font-size: 11px; }
+.dayBalanceHeader { margin-top: 3px; }
+.dayBalanceLabel { font-size: 10px; letter-spacing: 0.1em; }
+.dayBalanceValue { margin-top: 5px; font-size: 32px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.dayBalanceMeta { margin-top: 6px; color: var(--text2); font-size: 12px; line-height: 1.45; }
+.dayPanelActions { gap: 8px; margin: 12px 0 14px; }
+.dayPanelAction { min-height: 42px; border-radius: 6px; }
+.daySection { margin: 0; padding: 12px 0; border-top: 1px solid var(--border); }
+.daySectionHeader { margin-bottom: 5px; }
+.daySectionLabel { font-size: 10px; letter-spacing: 0.1em; }
+.daySectionCount { min-width: 22px; height: 22px; border-radius: 4px; }
+.txRow { padding: 10px 4px; border-bottom-color: var(--border); border-radius: 0; }
+.txRow:hover { background: var(--surface2); }
+.daySystemNote { margin-bottom: 10px; padding: 9px 10px; border-radius: 6px; background: var(--surface2); }
+
+.scheduleCard { border-radius: 8px; }
+.scheduleItemCard { border-radius: 6px; }
+
+@media (min-width: 1101px) {
+  .page { padding: 24px 26px 36px; }
+  .calendarCard { padding: 0; }
+  .calendarMain { flex: 1 1 0; }
+  .monthBoard > .dayPanel {
+    flex: 0 0 350px;
+    width: 350px;
+    max-width: 350px;
+    min-width: 320px;
+    max-height: calc(100dvh - 110px);
+    top: 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .grid { height: auto; }
+  .cell { min-height: 88px; height: auto; padding: 7px; border-radius: 6px; }
+  .dayPanelBody { padding-inline: 14px; }
+}
+
+@media (max-width: 1100px) and (min-width: 861px) {
+  .page { padding: 20px 18px 30px; }
+  .monthBoard { flex-direction: column; gap: 14px; }
+  .monthBoard > .dayPanel {
+    position: relative;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .dayPanelBody { max-height: 460px; }
+}
+
+@media (max-width: 860px) {
+  .page {
+    padding: 14px 12px calc(var(--app-mobile-bottom-offset, 88px) + env(safe-area-inset-bottom, 20px) + 22px) !important;
+    gap: 16px !important;
+  }
+  .calendarCard { padding: 0 0 8px; }
+  .calHeader { gap: 9px; margin-bottom: 10px; padding-bottom: 10px; }
+  .calHeaderTop { flex-wrap: wrap; gap: 8px; }
+  .nav { width: 100%; gap: 5px; }
+  .navBtn { width: 34px; height: 34px; min-width: 34px; min-height: 34px; max-width: 34px; max-height: 34px; flex-basis: 34px; }
+  .monthJumpWrap { flex: 1; justify-content: center; }
+  .monthLabel { font-size: 16px; }
+  .todayNavBtn { min-height: 34px; }
+  .viewToggleWrap { width: 100%; }
+  .viewToggleBtn { min-height: 34px; }
+  .calHeaderBottom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .monthLowestChip,
+  .monthNetChip { justify-content: space-between; min-width: 0; padding-inline: 8px; font-size: 10px; }
+  .monthLowestLabel,
+  .monthNetLabel { font-size: 9px; }
+  .monthBoard { flex-direction: column; gap: 0; }
+  .dayNames { gap: 2px; margin-bottom: 4px; }
+  .dayName { padding: 3px 0; font-size: 9px; letter-spacing: 0.04em; }
+  .grid { gap: 3px; }
+  .cell {
+    min-height: 64px;
+    padding: 5px 4px 5px;
+    border-radius: 5px;
+    gap: 2px;
+  }
+  .dateNum { width: 20px; height: 20px; font-size: 11px; }
+  .todayDateBadge { width: 20px; height: 20px; }
+  .cellBalance { font-size: 8px; line-height: 1.1; overflow: visible; text-overflow: clip; }
+  .daySheetOverlay { align-items: flex-end; justify-content: center; padding: 0; background: rgba(16, 34, 26, 0.42); }
+  .daySheet {
+    width: 100%;
+    max-height: min(88dvh, 760px);
+    border-radius: 8px 8px 0 0;
+    background: var(--surface);
+    box-shadow: 0 -8px 28px rgba(18, 45, 34, 0.16);
+  }
+  .daySheet .dayPanel {
+    position: relative;
+    width: 100%;
+    max-height: min(88dvh, 760px);
+    margin: 0;
+    border: 0;
+    border-radius: 8px 8px 0 0;
+    box-shadow: none;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .daySheet .dayPanelTop { padding: 14px 16px 10px; }
+  .daySheet .dayPanelBody { padding: 10px 16px 18px; }
+  .daySheet .dayBalanceValue { font-size: 30px; }
+  .scheduleCard { margin-top: 2px; }
+}
+
+@media (max-width: 420px) {
+  .page { padding-inline: 9px !important; }
+  .calendarCard { padding-inline: 0; }
+  .cell { min-height: 60px; padding-inline: 3px; }
+  .cellBalance { justify-content: center; font-size: 8px; overflow: visible; text-overflow: clip; }
+  .balanceCurrency { display: none; }
+  .activityDots { justify-content: center; }
+  .cellTop { justify-content: center; }
+  .dayName { font-size: 8px; }
+  .monthLowestLabel,
+  .monthNetLabel { max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page *, .page *::before, .page *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
 .viewToggleWrap {
   display: flex;
   gap: 4px;

@@ -7,9 +7,18 @@ import { auth } from '../lib/firebase'
 import styles from './LandingPage.module.css'
 
 const days = [
-  { day: '17', name: 'Water bill', amount: '-₱500', tone: 'expense' },
-  { day: '18', name: 'Rent', amount: '-₱5,000', tone: 'expense' },
-  { day: '19', name: 'Salary', amount: '+₱15,000', tone: 'income' },
+  { day: '15', name: 'Income', amount: '+₱34,279', tone: 'income' },
+  { day: '19', name: 'Expense', amount: '−₱26,821', tone: 'expense' },
+]
+
+const calendarDays = [
+  { day: '14', balance: '₱0' },
+  { day: '15', balance: '₱34.3k', tone: 'income' },
+  { day: '16', balance: '₱34.3k' },
+  { day: '17', balance: '₱34.3k' },
+  { day: '18', balance: '₱34.3k' },
+  { day: '19', balance: '₱7.5k', tone: 'expense', selected: true },
+  { day: '20', balance: '₱7.5k' },
 ]
 
 export default function LandingPage() {
@@ -39,40 +48,51 @@ export default function LandingPage() {
       <main>
         <section className={styles.hero}>
           <div className={styles.heroCopy}>
-            <p className={styles.eyebrow}>Your money, in view</p>
             <h1>Buhay</h1>
-            <p className={styles.lede}>See what you have today and what your money is set to do next.</p>
+            <p className={styles.lede}>Know what you have today. See what your money is set to do next.</p>
             <div className={styles.heroActions}>
-              <button type="button" className={styles.startButton} onClick={handleStart}>{isSignedIn ? 'Go to your calendar' : 'Start managing money'}</button>
-              <span className={styles.reassurance}>Simple daily finance tracking</span>
+              <button type="button" className={styles.startButton} onClick={handleStart}>{isSignedIn ? 'Open your calendar' : 'Get started'}</button>
+              <span className={styles.reassurance}>Accounts, cashflow, and your day-by-day history.</span>
             </div>
           </div>
 
-          <div className={styles.preview} aria-label="Buhay calendar preview">
+          <div className={styles.preview} aria-label="Illustrative Buhay calendar with sample balances and transactions">
             <div className={styles.previewTop}>
-              <div><span className={styles.previewLabel}>MONTHLY VIEW</span><strong>Cash calendar</strong></div>
-              <span className={styles.month}>December 2026</span>
+              <div className={styles.previewTitle}><strong>Cash calendar</strong><span>December 2026</span></div>
             </div>
-            <div className={styles.balanceRow}>
-              <div><span className={styles.previewLabel}>PROJECTED BALANCE</span><strong className={styles.balance}>₱373,000</strong></div>
-              <span className={styles.projectionTag}><span /> Forecast</span>
+            <div className={styles.previewContent}>
+              <div className={styles.calendarPreview}>
+                <div className={styles.balanceRow}>
+                  <div><span className={styles.previewLabel}>Projected cash</span><strong className={styles.balance}>₱7,458</strong></div>
+                  <span className={styles.projectionTag}><span /> Dec 19 close · ₱0 opening</span>
+                </div>
+                <div className={styles.weekdays} aria-hidden="true"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div>
+                <div className={styles.calendarDays} aria-hidden="true">
+                  {calendarDays.map(item => (
+                    <div className={`${styles.calendarDay} ${item.selected ? styles.calendarDaySelected : ''}`} key={item.day}>
+                      <span>{item.day}</span>
+                      <small>{item.balance}</small>
+                      {item.tone && <i className={item.tone === 'income' ? styles.dayIncome : styles.dayExpense} />}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className={styles.previewSchedule}>
+                <div className={styles.scheduleHeading}><strong>Monthly averages</strong><span>2 entries</span></div>
+                {days.map(item => <div className={styles.eventRow} key={item.day}>
+                  <span className={styles.date}>{item.day}</span>
+                  <span className={styles.eventName}>{item.name}</span>
+                  <span className={item.tone === 'income' ? styles.income : styles.expense}>{item.amount}</span>
+                </div>)}
+              </div>
             </div>
-            <div className={styles.weekdays} aria-hidden="true"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div>
-            <div className={styles.calendarRows}>
-              {days.map(item => <div className={styles.eventRow} key={item.day}>
-                <span className={styles.date}>{item.day}</span>
-                <span className={styles.eventName}>{item.name}</span>
-                <span className={item.tone === 'income' ? styles.income : styles.expense}>{item.amount}</span>
-              </div>)}
-            </div>
-            <div className={styles.previewFooter}><span>Accounts</span><span>Recurring</span><span>History</span><b>Calendar</b></div>
           </div>
         </section>
 
         <section className={styles.capabilities} aria-label="What Buhay helps you track">
-          <div><span className={styles.capabilityIndex}>01</span><h2>Accounts</h2><p>Keep bank, cash, and e-wallet balances together.</p></div>
-          <div><span className={styles.capabilityIndex}>02</span><h2>Upcoming money</h2><p>Schedule recurring income and expenses to see their effect ahead of time.</p></div>
-          <div><span className={styles.capabilityIndex}>03</span><h2>Daily history</h2><p>Review what changed and when, with a clear record of each transaction.</p></div>
+          <div><h2>Accounts</h2><p>Keep cash, bank, and e-wallet balances together in one view.</p></div>
+          <div><h2>Cashflow</h2><p>See how scheduled income and expenses shape the balance ahead.</p></div>
+          <div><h2>History</h2><p>Review what changed and when, with a clear record of transactions.</p></div>
         </section>
       </main>
 
