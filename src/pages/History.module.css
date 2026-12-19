@@ -85,9 +85,9 @@
 .heroAside {
   background: var(--surface);
   border: 1px solid var(--border2);
-  border-radius: var(--radius-card, 16px);
+  border-radius: var(--radius-card, 8px);
   padding: 16px 18px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  box-shadow: none;
 }
 
 .heroCopy {
@@ -172,10 +172,10 @@
 .summaryCard {
   background: var(--surface);
   border: 1px solid var(--border2);
-  border-radius: 16px;
+  border-radius: var(--radius-card, 8px);
   padding: 12px 14px;
   text-align: left;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  box-shadow: none;
   transition: transform 0.15s ease, border-color 0.15s ease;
   cursor: pointer;
 }
@@ -224,12 +224,12 @@
 .searchShell {
   background: var(--surface);
   border: 1px solid var(--border2);
-  border-radius: var(--radius-card, 16px);
+  border-radius: var(--radius-card, 8px);
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  box-shadow: none;
 }
 
 .searchRow {
@@ -257,7 +257,7 @@
   width: 100%;
   background: var(--surface2);
   border: 1px solid var(--border2);
-  border-radius: 12px;
+  border-radius: var(--control-radius, 6px);
   padding: 9px 36px 9px 34px;
   font-size: 13px;
   color: var(--text);
@@ -435,9 +435,9 @@
 .dateGroupCard {
   background: var(--surface);
   border: 1px solid var(--border2);
-  border-radius: 16px;
+  border-radius: var(--radius-card, 8px);
   overflow: hidden;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  box-shadow: none;
 }
 
 /* INDIVIDUAL TRANSACTION ROW */
@@ -468,7 +468,7 @@
 .txIcon {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm, 4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -635,12 +635,12 @@
 .modal {
   background: var(--surface);
   border: 1px solid var(--border2);
-  border-radius: var(--radius-lg, 24px);
+  border-radius: var(--radius-card, 8px);
   width: 100%;
   max-width: 460px;
   max-height: 90vh;
   overflow-y: auto;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-modal);
   animation: modalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 

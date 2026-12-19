@@ -21,7 +21,7 @@ import QuickAdjustModal from '../components/modals/QuickAdjustModal'
 import TransferModal from '../components/modals/TransferModal'
 import AccountEditorModal from '../components/modals/AccountEditorModal'
 
-import { ACCOUNT_TYPES, ACCOUNT_ICONS, TYPE_COLORS, COLORS } from '../lib/accountConstants'
+import { ACCOUNT_TYPES, TYPE_COLORS, COLORS } from '../lib/accountConstants'
 
 const EMPTY_FORM = { name: '', type: 'Bank', balance: '', creditLimit: '', color: '#3b82f6', notes: '' }
 
@@ -390,21 +390,21 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
       {
         id: 'wallets',
         title: 'Digital Wallets & Cash',
-        icon: '📱',
+        icon: 'W',
         desc: 'Daily pocket money & instant e-wallets',
         accounts: accountsWithMeta.filter(a => ['E-wallet', 'Cash'].includes(a.type)),
       },
       {
         id: 'banks',
         title: 'Bank Accounts & Savings',
-        icon: '🏦',
+        icon: 'B',
         desc: 'Checking, savings & depository accounts',
         accounts: accountsWithMeta.filter(a => a.type === 'Bank'),
       },
       {
         id: 'investments',
         title: 'Investments & Assets',
-        icon: '📈',
+        icon: 'I',
         desc: 'Stocks, funds & long-term capital',
         accounts: accountsWithMeta.filter(a => ['Investment', 'Other'].includes(a.type) || !['Bank', 'E-wallet', 'Cash'].includes(a.type)),
       },
@@ -432,7 +432,7 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
         total,
         pct: Math.round(pct),
         color: TYPE_COLORS[t] || '#3b82f6',
-        icon: ACCOUNT_ICONS[t] || '🏷',
+        icon: t === 'Bank' ? 'B' : t === 'E-wallet' ? 'E' : t === 'Cash' ? 'C' : 'I',
       }
     }).filter(s => s.total > 0)
   }, [accounts, liquidTotal, investmentTotal])
@@ -539,7 +539,7 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
 
       {!accounts.length ? (
         <div className={accStyles.emptyCard}>
-          <div className={accStyles.emptyIcon}>🏦</div>
+          <div className={accStyles.emptyIcon} aria-hidden="true">B</div>
           <div className={accStyles.emptyTitle}>No accounts yet</div>
           <div className={accStyles.emptyBody}>Add your bank, e-wallet, or physical cash balance to start tracking with real numbers.</div>
           <button type="button" className={accStyles.btnHeroPrimary} onClick={openAdd} style={{ marginTop: 12 }}>
@@ -585,7 +585,7 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
                       <div className={accStyles.accountCardMain}>
                         <div className={accStyles.accountLeading}>
                           <div className={accStyles.accountIcon} style={{ background: `color-mix(in srgb, ${account.tone} 18%, var(--surface2))` }}>
-                            {ACCOUNT_ICONS[account.type] || '🏷'}
+                            {account.type === 'Bank' ? 'B' : account.type === 'E-wallet' ? 'E' : account.type === 'Cash' ? 'C' : 'A'}
                           </div>
                           <div className={accStyles.accountInfo}>
                             <div className={accStyles.accountNameRow}>

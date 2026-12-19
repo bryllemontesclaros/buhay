@@ -21,7 +21,7 @@
 :global(.force-light-theme) .shellDashboard {
   --text: #111111;
   --text2: #666666;
-  --text3: #888888;
+  --text3: #66736b;
   --border: rgba(0, 0, 0, 0.08);
   --border2: rgba(0, 0, 0, 0.12);
   --accent: #111111;

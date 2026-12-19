@@ -29,28 +29,9 @@ import hStyles from './History.module.css'
 const ALL_CATS = ['All categories', ...new Set([...getTransactionCategories('income'), ...getTransactionCategories('expense')])]
 const TYPES = ['All types', 'Income', 'Expense', 'Transfer']
 
-const CAT_EMOJIS = {
-  'Food & Dining': '🍔',
-  'Transport': '🚗',
-  'Shopping': '🛍️',
-  'Health': '💊',
-  'Entertainment': '🍿',
-  'Personal Care': '✨',
-  'Education': '📚',
-  'Bills': '💡',
-  'Salary': '💰',
-  'Freelance': '💻',
-  'Business': '🏢',
-  'Investment': '📈',
-  '13th Month': '🎁',
-  'Bonus': '🎉',
-  'Transfer': '⇄',
-  'Other': '🏷️',
-}
-
-function getCategoryEmoji(cat, type) {
-  if (type === 'transfer') return '⇄'
-  return CAT_EMOJIS[cat] || (type === 'income' ? '💰' : '🏷️')
+function getTransactionMark(type) {
+  if (type === 'transfer') return '↔'
+  return type === 'income' ? '+' : '−'
 }
 
 export default function History({ user, data, symbol, privacyMode = false, hideHeader = false }) {
@@ -520,7 +501,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
               <div className={hStyles.dateGroupCard}>
                 {(txs || []).filter(Boolean).map((tx, index) => {
                   const isPaid = isTransactionPaid(tx)
-                  const emoji = getCategoryEmoji(tx.cat, tx.type)
+                  const mark = getTransactionMark(tx.type)
                   const acc = tx.accountId ? accountLookup[tx.accountId] : null
 
                   return (
@@ -548,7 +529,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                             color: typeColor[tx.type] || 'var(--text)',
                           }}
                         >
-                          {emoji}
+                          {mark}
                         </div>
 
                         {/* 2. Middle Details */}
@@ -557,7 +538,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                             <span className={hStyles.txDesc}>
                               {tx.desc || tx.cat || 'Transaction'}
                             </span>
-                            {tx.recur && <span className={hStyles.txRecurPill} title={`Recurring ${tx.recur}`}>🔄</span>}
+                            {tx.recur && <span className={hStyles.txRecurPill} title={`Recurring ${tx.recur}`}>↻</span>}
                           </div>
 
                           <div className={hStyles.txMetaRow}>
