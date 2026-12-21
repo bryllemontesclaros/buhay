@@ -26,6 +26,17 @@
 }
 
 /* Buhay redesign overrides */
+.calendarCard {
+  border-radius: 16px;
+  border-color: var(--border);
+  box-shadow: 0 8px 26px rgba(26, 56, 44, 0.04);
+}
+
+.calHeader {
+  border-radius: 12px;
+  background: var(--surface2);
+}
+
 .monthStory {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
