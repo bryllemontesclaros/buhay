@@ -2538,6 +2538,52 @@
   --glass-1: rgba(255, 255, 255, 0.04);
 }
 
+.shellBuhay .sidebar {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 22%),
+    #17372b;
+  border-right: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+.shellBuhay .navItem {
+  border-radius: 10px;
+  transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.shellBuhay .navItem:hover {
+  transform: translateX(2px);
+}
+
+.shellBuhay .navItem.active {
+  background: #eef6f1;
+  box-shadow: 0 5px 16px rgba(7, 29, 20, 0.14);
+}
+
+.shellBuhay .mainWrap {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.shellBuhay .topBar {
+  min-height: 68px;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+}
+
+.shellBuhay .topBarQuickAdd {
+  border-radius: 999px;
+  min-height: 42px;
+  padding-inline: 16px;
+  box-shadow: 0 6px 18px var(--accent-glow);
+}
+
+.shellBuhay .main {
+  background:
+    radial-gradient(circle at 96% 0%, var(--accent-dim), transparent 20rem),
+    var(--surface2);
+}
+
 .shellBuhay .sidebarTop { padding: 0 11px 18px; }
 .shellBuhay .sidebar .brandName { color: #f5faf6; }
 .shellBuhay .sidebarSpaceRail { margin: 0 8px 16px; }

@@ -24,6 +24,26 @@
   z-index: -1;
 }
 
+.page {
+  max-width: 1180px;
+  gap: 16px;
+}
+
+.header {
+  border-radius: 18px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--accent-dim) 38%, var(--surface)), var(--surface));
+  border-color: var(--border);
+}
+
+.trustCard,
+.statCard,
+.card,
+.panel,
+.section {
+  border-radius: 14px;
+}
+
 .page::after {
   content: '';
   position: absolute;

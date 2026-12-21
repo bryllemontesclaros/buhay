@@ -296,6 +296,75 @@
   --trust-info: #007aff;
 }
 
+/* Buhay visual refresh — warm editorial finance interface */
+:root {
+  --radius: 14px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-card: 16px;
+  --radius-panel: 18px;
+  --control-radius: 10px;
+  --bento-radius: 18px;
+  --bento-radius-lg: 22px;
+  --bento-radius-xl: 24px;
+  --font-display: "Plus Jakarta Sans", "Avenir Next", -apple-system, sans-serif;
+  --font-body: "Plus Jakarta Sans", "Avenir Next", -apple-system, sans-serif;
+  --font-ui: "Plus Jakarta Sans", "Avenir Next", -apple-system, sans-serif;
+  --font-header: "Plus Jakarta Sans", "Avenir Next", -apple-system, sans-serif;
+  --financial-nums: tabular-nums lining-nums;
+  --layout-page-pad-x: clamp(20px, 3vw, 36px);
+  --layout-page-pad-y: clamp(20px, 3vw, 32px);
+  --layout-section-gap: 16px;
+  --layout-card-gap: 12px;
+  --layout-surface-pad: 18px;
+  --layout-surface-pad-lg: 22px;
+}
+
+[data-theme="light"], .force-light-theme {
+  --bg: #f2f5f1;
+  --bg-deep: #e9eee9;
+  --surface: #ffffff;
+  --surface2: #f7f9f7;
+  --surface3: #edf2ee;
+  --border: #dde5df;
+  --border2: #cbd7cf;
+  --glass-border: #dde5df;
+  --text: #17372b;
+  --text2: #587066;
+  --text3: #7a8d84;
+  --accent: #176f50;
+  --accent-contrast: #ffffff;
+  --accent-dim: rgba(23, 111, 80, 0.09);
+  --accent-glow: rgba(23, 111, 80, 0.14);
+}
+
+:root:not([data-theme="light"]) {
+  --bg: #111411;
+  --bg-deep: #0b0d0b;
+  --surface: #171c18;
+  --surface2: #1d231f;
+  --surface3: #252d28;
+  --border: #303a34;
+  --border2: #414d46;
+  --glass-border: #303a34;
+  --accent: #74b99a;
+  --accent-contrast: #102218;
+  --accent-dim: rgba(116, 185, 154, 0.12);
+  --accent-glow: rgba(116, 185, 154, 0.16);
+}
+
+button,
+[role="button"] {
+  cursor: pointer;
+}
+
+button:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
 html,
 body {
   height: 100%;
