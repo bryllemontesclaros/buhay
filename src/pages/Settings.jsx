@@ -764,10 +764,11 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
       </div>
 
       <div className={settStyles.categoryNavWrap}>
-        <div className={settStyles.categoryNav}>
+        <div className={settStyles.categoryNav} role="group" aria-label="Filter settings categories">
           <button
             type="button"
             className={`${settStyles.navTab} ${activeCategory === 'all' ? settStyles.navTabActive : ''}`}
+            aria-pressed={activeCategory === 'all'}
             onClick={() => { playTick(); setActiveCategory('all'); }}
           >
             ✦ All
@@ -775,6 +776,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
           <button
             type="button"
             className={`${settStyles.navTab} ${activeCategory === 'account' ? settStyles.navTabActive : ''}`}
+            aria-pressed={activeCategory === 'account'}
             onClick={() => { playTick(); setActiveCategory('account'); }}
           >
             👤 Account & Security
@@ -782,6 +784,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
           <button
             type="button"
             className={`${settStyles.navTab} ${activeCategory === 'preferences' ? settStyles.navTabActive : ''}`}
+            aria-pressed={activeCategory === 'preferences'}
             onClick={() => { playTick(); setActiveCategory('preferences'); }}
           >
             ⚙️ Preferences
@@ -789,6 +792,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
           <button
             type="button"
             className={`${settStyles.navTab} ${activeCategory === 'data' ? settStyles.navTabActive : ''}`}
+            aria-pressed={activeCategory === 'data'}
             onClick={() => { playTick(); setActiveCategory('data'); }}
           >
             💾 Data & Backups
@@ -796,6 +800,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
           <button
             type="button"
             className={`${settStyles.navTab} ${activeCategory === 'support' ? settStyles.navTabActive : ''}`}
+            aria-pressed={activeCategory === 'support'}
             onClick={() => { playTick(); setActiveCategory('support'); }}
           >
             💬 Support & About
@@ -803,6 +808,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
           <button
             type="button"
             className={`${settStyles.navTab} ${activeCategory === 'danger' ? settStyles.navTabActive : ''}`}
+            aria-pressed={activeCategory === 'danger'}
             onClick={() => { playTick(); setActiveCategory('danger'); }}
           >
             ⚠️ Danger Zone
