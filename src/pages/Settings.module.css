@@ -1548,3 +1548,474 @@
     padding-bottom: 32px;
   }
 }
+
+/* Settings workspace refresh */
+.settingsPage {
+  max-width: 1220px;
+  gap: 18px;
+  padding-top: clamp(20px, 3vw, 36px);
+}
+
+.heroSection {
+  grid-template-columns: minmax(0, 1.35fr) minmax(270px, 0.8fr);
+  gap: 14px;
+  margin-bottom: 0;
+}
+
+.heroCopy {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 190px;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  padding: clamp(24px, 4vw, 42px);
+  border: 0;
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 88% 18%, rgba(201, 230, 211, 0.14), transparent 16rem),
+    linear-gradient(135deg, #1d5e43, #143b2d);
+  color: #f7fbf8;
+}
+
+.heroCopy::after {
+  position: absolute;
+  z-index: -1;
+  right: -34px;
+  bottom: -96px;
+  width: 260px;
+  height: 260px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  box-shadow: 0 0 0 28px rgba(255, 255, 255, 0.035), 0 0 0 58px rgba(255, 255, 255, 0.025);
+  content: '';
+}
+
+.heroCopy .pageEyebrow {
+  color: #b7d6c3;
+  letter-spacing: 0.18em;
+}
+
+.pageTitle {
+  max-width: 15ch;
+  color: #ffffff;
+  font-size: clamp(30px, 3.4vw, 42px);
+  line-height: 1.04;
+  letter-spacing: -0.055em;
+}
+
+.pageSub {
+  max-width: 55ch;
+  color: #d3e4d9;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.heroAside {
+  min-height: 190px;
+  justify-content: center;
+  padding: 22px;
+  border-radius: 22px;
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.heroAsideLabel {
+  color: var(--text3);
+  letter-spacing: 0.1em;
+}
+
+.heroAsideValue {
+  font-size: clamp(20px, 2vw, 25px);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+
+.heroAsideTags {
+  gap: 7px;
+}
+
+.statusPill {
+  min-height: 30px;
+  padding: 6px 10px;
+  border-color: var(--border);
+  background: var(--surface2);
+  font-size: 11px;
+}
+
+.categoryNavWrap {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  margin: 0;
+  padding: 8px 0;
+  background: color-mix(in srgb, var(--surface2) 88%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.categoryNav {
+  gap: 7px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.navTab {
+  min-height: 40px;
+  padding: 8px 14px;
+  border-color: transparent;
+  border-radius: 11px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 700;
+  transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+.navTab:hover {
+  border-color: var(--border);
+  background: var(--surface2);
+}
+
+.navTabActive {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast, #ffffff);
+}
+
+.navTabActive:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast, #ffffff);
+}
+
+.settingsGrid {
+  gap: 14px;
+}
+
+.surfaceCard {
+  min-width: 0;
+  padding: clamp(18px, 2.2vw, 26px);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 8px 26px rgba(25, 55, 42, 0.045);
+}
+
+.dangerCard {
+  border-color: color-mix(in srgb, var(--red) 30%, var(--border)) !important;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--red-dim) 28%, var(--surface)), var(--surface) 68%);
+}
+
+.sectionHeader {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 18px;
+}
+
+.sectionEyebrow {
+  margin-bottom: 7px;
+  color: var(--accent);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+}
+
+.sectionTitle {
+  font-size: 20px;
+  letter-spacing: -0.045em;
+}
+
+.sectionCopy {
+  max-width: 58ch;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.preferenceRow {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+
+.preferenceTitle {
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.preferenceMeta {
+  max-width: 52ch;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.toggleButton,
+.modeButton,
+.btnExport,
+.btnExportLink,
+.btnReportPrimary,
+.btnReset {
+  min-height: 40px;
+  border-radius: 11px;
+  font-weight: 700;
+}
+
+.toggleButton {
+  min-width: 78px;
+  padding: 8px 13px;
+  background: var(--surface2);
+}
+
+.toggleButtonActive {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.btnExport,
+.btnExportLink,
+.modeButton {
+  padding: 9px 14px;
+  border-color: var(--border);
+  background: var(--surface2);
+}
+
+.btnExport:hover,
+.btnExportLink:hover,
+.modeButton:hover {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.btnReportPrimary {
+  min-height: 44px;
+  padding: 10px 17px;
+  border-radius: 12px;
+}
+
+.statusBanner {
+  border-radius: 12px;
+  padding: 12px 14px;
+  line-height: 1.5;
+}
+
+.inlineDisclosure,
+.disclosureCard {
+  border-color: var(--border);
+  border-radius: 14px;
+  background: var(--surface2);
+}
+
+.inlineDisclosureSummary {
+  min-height: 52px;
+  padding: 12px 14px;
+  color: var(--text);
+}
+
+.inlineDisclosureBody {
+  padding: 0 14px 14px;
+}
+
+.subsection {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top-color: var(--border);
+}
+
+.subsectionTitle {
+  font-size: 14px;
+  letter-spacing: -0.02em;
+}
+
+.summaryGrid,
+.overviewGrid {
+  gap: 9px;
+}
+
+.summaryItem,
+.overviewStat,
+.rateCard,
+.rateBaseCard,
+.restoreLoadedCard,
+.goalComposer,
+.donateCard,
+.goalItemCard {
+  border-color: var(--border);
+  border-radius: 12px;
+  background: var(--surface2);
+}
+
+.summaryItem {
+  padding: 13px;
+}
+
+.summaryVal {
+  font-size: 18px;
+}
+
+.feedbackAction {
+  min-height: 68px;
+  border-color: var(--border);
+  border-radius: 13px;
+  background: var(--surface2);
+}
+
+.feedbackAction:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  background: var(--accent-dim);
+}
+
+.inlinePrimary {
+  min-height: 42px;
+  border-radius: 11px;
+}
+
+.logoutButton {
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+.btnReset {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red-dim) 55%, var(--surface));
+}
+
+.btnReset:hover {
+  border-color: var(--red);
+  background: var(--red-dim);
+}
+
+.settingsPage :global([class*="formGroup"]) input,
+.settingsPage :global([class*="formGroup"]) select,
+.settingsPage :global([class*="formGroup"]) textarea,
+.goalContributionInput,
+.feedbackTextarea {
+  min-height: 46px;
+  border-radius: 11px;
+  border-color: var(--border);
+  background-color: var(--surface2);
+}
+
+.settingsPage :global([class*="formGroup"]) input:focus,
+.settingsPage :global([class*="formGroup"]) select:focus,
+.settingsPage :global([class*="formGroup"]) textarea:focus,
+.goalContributionInput:focus,
+.feedbackTextarea:focus {
+  border-color: var(--accent);
+  background-color: var(--surface);
+}
+
+@media (max-width: 900px) {
+  .heroSection {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .settingsPage {
+    gap: 12px;
+    padding-top: 16px;
+  }
+
+  .heroCopy {
+    min-height: 160px;
+    padding: 22px;
+    border-radius: 18px;
+  }
+
+  .pageTitle {
+    max-width: 18ch;
+    font-size: clamp(27px, 7vw, 34px);
+  }
+
+  .pageSub {
+    font-size: 12px;
+  }
+
+  .heroAside {
+    display: flex;
+    min-height: 0;
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .heroAsideMeta {
+    overflow-wrap: anywhere;
+  }
+
+  .categoryNavWrap {
+    margin-inline: -2px;
+    padding: 6px 0;
+  }
+
+  .categoryNav {
+    gap: 5px;
+    padding: 4px;
+    border-radius: 14px;
+  }
+
+  .navTab {
+    min-height: 38px;
+    padding: 8px 11px;
+    font-size: 11px;
+  }
+
+  .surfaceCard {
+    padding: 18px;
+    border-radius: 16px;
+  }
+
+  .sectionHeader {
+    margin-bottom: 14px;
+  }
+
+  .sectionTitle {
+    font-size: 18px;
+  }
+
+  .preferenceRow {
+    gap: 12px;
+  }
+}
+
+@media (max-width: 520px) {
+  .heroAsideTags {
+    gap: 6px;
+  }
+
+  .statusPill {
+    white-space: normal;
+  }
+
+  .categoryNav {
+    overflow-x: auto;
+  }
+
+  .navTab {
+    flex: 0 0 auto;
+  }
+
+  .surfaceCard {
+    padding: 16px;
+  }
+
+  .preferenceRow {
+    align-items: flex-start;
+  }
+
+  .inlineActions {
+    width: 100%;
+  }
+
+  .inlineActions > * {
+    flex: 1 1 auto;
+  }
+
+  .summaryGrid,
+  .ratesGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
