@@ -2301,6 +2301,32 @@
   color: var(--text2);
   line-height: 1.5;
   margin-bottom: 24px;
+  width: 100%;
+}
+
+.changelogList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+
+.changelogList li {
+  position: relative;
+  padding-left: 18px;
+}
+
+.changelogList li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .changelogActions {

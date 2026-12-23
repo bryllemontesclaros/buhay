@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ModalShell from '../components/ui/ModalShell'
-import { fsAdd, fsDel, fsUpdate } from '../lib/firestore'
+import { fsAdd, fsDel, fsUpdate, fsTransferGoal } from '../lib/firestore'
 import { confirmDeleteApp, notifyApp } from '../lib/appFeedback'
 import { displayValue, fmt, formatDisplayDate, maskMoney, playTick, today } from '../lib/utils'
 import { safeScrollIntoView } from '../lib/ui'
@@ -35,14 +35,19 @@ export default function Savings({
   const [showModal, setShowModal] = useState(false)
   const [editGoal, setEditGoal] = useState(null)
   const [form, setForm] = useState(EMPTY_GOAL_FORM)
-  const [contribs, setContribs] = useState({})
-  const [activeDepositGoalId, setActiveDepositGoalId] = useState(null)
+  const [moveState, setMoveState] = useState(null)
+  const [transferBusy, setTransferBusy] = useState(false)
 
   const handledActionTokenRef = useRef(null)
-  const contributionInputRefs = useRef({})
+  const moveInputRefs = useRef({})
 
   function set(key, value) {
     setForm(current => ({ ...current, [key]: value }))
+  }
+
+  function getDefaultAccountId(goal) {
+    const linked = bankAccounts.find(acc => acc._id === goal?.accountId)
+    return (linked || bankAccounts[0])?._id || ''
   }
 
   function openAddModal() {
@@ -79,12 +84,21 @@ export default function Savings({
     }
     const target = Number(form.target)
     const current = form.current === '' ? 0 : Number(form.current)
+    const pocket = Number(editGoal?.pocketBalance) || 0
     if (!Number.isFinite(target) || target <= 0) {
       notifyApp({ title: 'Check target', message: 'Target amount must be greater than zero.', tone: 'warning' })
       return
     }
     if (!Number.isFinite(current) || current < 0) {
       notifyApp({ title: 'Check current saved', message: 'Current saved cannot be below zero.', tone: 'warning' })
+      return
+    }
+    if (current < pocket) {
+      notifyApp({
+        title: 'Move money out first',
+        message: 'Current saved cannot be lower than the money moved from an account. Transfer that money out first.',
+        tone: 'warning',
+      })
       return
     }
 
@@ -102,7 +116,7 @@ export default function Savings({
         await fsUpdate(user.uid, 'goals', editGoal._id, payload)
         notifyApp({ title: 'Goal updated', message: `${form.name} saved.`, tone: 'success' })
       } else {
-        await fsAdd(user.uid, 'goals', payload)
+        await fsAdd(user.uid, 'goals', { ...payload, pocketBalance: 0 })
         notifyApp({ title: 'Goal created', message: `${form.name} added to your savings targets.`, tone: 'success' })
       }
       closeModal()
@@ -111,36 +125,72 @@ export default function Savings({
     }
   }
 
-  async function handleContrib(goal, amountOverride = null) {
-    const rawVal = amountOverride !== null ? amountOverride : contribs[goal._id]
-    const value = parseFloat(rawVal || 0)
+  async function handleGoalTransfer(goal, direction, rawAmount, accountIdOverride = null) {
+    const value = parseFloat(rawAmount || 0)
     if (!Number.isFinite(value) || value <= 0) {
-      notifyApp({ title: 'Check deposit', message: 'Add a deposit amount greater than zero.', tone: 'warning' })
+      notifyApp({ title: 'Check amount', message: 'Enter an amount greater than zero.', tone: 'warning' })
+      return
+    }
+    if (transferBusy) return
+    const accountId = accountIdOverride || moveState?.accountId || getDefaultAccountId(goal)
+    if (!accountId) {
+      notifyApp({ title: 'No account found', message: 'Add a cash, bank, or e-wallet account in Accounts first.', tone: 'warning' })
       return
     }
 
-    const newValue = Math.min(goal.target, (goal.current || 0) + value)
+    setTransferBusy(true)
     try {
-      await fsUpdate(user.uid, 'goals', goal._id, { current: newValue })
-      setContribs(current => ({ ...current, [goal._id]: '' }))
-      setActiveDepositGoalId(null)
+      await fsTransferGoal(user.uid, {
+        goalId: goal._id,
+        accountId,
+        amount: value,
+        direction,
+        date: today(),
+      })
+      setMoveState(null)
       notifyApp({
-        title: 'Funds Added! 💰',
-        message: `Added ${fmt(value, s)} toward ${goal.name}.`,
+        title: direction === 'in' ? 'Money moved in 💰' : 'Money moved out',
+        message: direction === 'in'
+          ? `Moved ${fmt(value, s)} into ${goal.name}.`
+          : `Moved ${fmt(value, s)} from ${goal.name} back to your account.`,
         tone: 'success',
       })
-    } catch {
-      notifyApp({ title: 'Deposit failed', message: 'Could not update savings goal.', tone: 'error' })
+    } catch (error) {
+      notifyApp({
+        title: 'Transfer failed',
+        message: error?.message || 'Could not move money. Try again.',
+        tone: 'error',
+      })
+    } finally {
+      setTransferBusy(false)
     }
+  }
+
+  function toggleMove(goal, direction) {
+    playTick()
+    setMoveState(prev => {
+      if (prev?.goalId === goal._id && prev.direction === direction) return null
+      return {
+        goalId: goal._id,
+        direction,
+        amount: '',
+        accountId: prev?.goalId === goal._id && prev.accountId ? prev.accountId : getDefaultAccountId(goal),
+      }
+    })
+  }
+
+  function updateMoveState(patch) {
+    setMoveState(prev => (prev ? { ...prev, ...patch } : prev))
   }
 
   const money = value => displayValue(privacyMode, fmt(value, s), maskMoney(s))
   const goals = (data.goals || []).map(goal => {
     const current = Number(goal.current) || 0
     const target = Number(goal.target) || 0
+    const pocketBalance = Number(goal.pocketBalance) || 0
     const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0
     const remaining = Math.max(0, target - current)
-    return { ...goal, current, target, pct, remaining }
+    return { ...goal, current, target, pocketBalance, pct, remaining }
   })
 
   const totalSaved = goals.reduce((sum, goal) => sum + goal.current, 0)
@@ -159,9 +209,15 @@ export default function Savings({
     }
 
     handledActionTokenRef.current = actionRequest.token
+    const targetGoal = (data.goals || []).find(goal => goal._id === actionRequest.goalId)
+    setMoveState({
+      goalId: actionRequest.goalId,
+      direction: 'in',
+      amount: '',
+      accountId: getDefaultAccountId(targetGoal),
+    })
     const frameId = window.requestAnimationFrame(() => {
-      setActiveDepositGoalId(actionRequest.goalId)
-      const targetInput = contributionInputRefs.current[actionRequest.goalId]
+      const targetInput = moveInputRefs.current[actionRequest.goalId]
       if (targetInput) {
         safeScrollIntoView(targetInput, { behavior: 'smooth', block: 'center' })
         targetInput.focus()
@@ -174,16 +230,21 @@ export default function Savings({
   const renderGoalCard = (goal) => {
     const isComplete = goal.pct >= 100
     const linkedAcc = goal.accountId ? accounts.find(a => a._id === goal.accountId) : null
-    const isDepositOpen = activeDepositGoalId === goal._id
+    const isMoveOpen = moveState?.goalId === goal._id
+    const moveDirection = isMoveOpen ? moveState.direction : 'in'
+    const hasPocket = goal.pocketBalance > 0
 
     return (
       <SwipeableCard
         key={goal._id}
         onSwipeRight={() => {
-          playTick()
-          setActiveDepositGoalId(prev => prev === goal._id ? null : goal._id)
+          if (!bankAccounts.length) {
+            notifyApp({ title: 'No account found', message: 'Add a cash, bank, or e-wallet account in Accounts first.', tone: 'warning' })
+            return
+          }
+          toggleMove(goal, 'in')
         }}
-        rightLabel="Deposit"
+        rightLabel="Transfer in"
         rightIcon="💰"
         rightTone="success"
         onSwipeLeft={() => openEditModal(goal)}
@@ -236,7 +297,7 @@ export default function Savings({
             />
           </div>
 
-          {/* Quick Deposit Preset Bar (Expandable or always accessible) */}
+          {/* Quick Transfer In Preset Bar */}
           {!isComplete && (
             <div className={sStyles.depositPresetRow}>
               {DEPOSIT_PRESETS.map(preset => (
@@ -244,9 +305,11 @@ export default function Savings({
                   key={preset}
                   type="button"
                   className={sStyles.btnPreset}
+                  disabled={transferBusy || preset > goal.remaining}
+                  title={preset > goal.remaining ? 'More than this goal still needs' : `Move ${fmt(preset, s)} in from your account`}
                   onClick={() => {
                     playTick()
-                    handleContrib(goal, preset)
+                    handleGoalTransfer(goal, 'in', preset, getDefaultAccountId(goal))
                   }}
                 >
                   +{fmt(preset, s)}
@@ -254,41 +317,64 @@ export default function Savings({
               ))}
               <button
                 type="button"
-                className={`${sStyles.btnPreset} ${isDepositOpen ? sStyles.btnPresetActive : ''}`}
-                onClick={() => {
-                  playTick()
-                  setActiveDepositGoalId(prev => prev === goal._id ? null : goal._id)
-                }}
+                className={`${sStyles.btnPreset} ${isMoveOpen && moveDirection === 'in' ? sStyles.btnPresetActive : ''}`}
+                onClick={() => toggleMove(goal, 'in')}
               >
-                Custom ✍️
+                Transfer in ✍️
               </button>
             </div>
           )}
 
-          {/* Inline Custom Deposit Input */}
-          {!isComplete && isDepositOpen && (
-            <div className={sStyles.customDepositInputRow}>
-              <input
-                ref={node => { contributionInputRefs.current[goal._id] = node }}
-                type="number"
-                min="0"
-                inputMode="decimal"
-                className={sStyles.depositInput}
-                placeholder={`Deposit amount (${s})`}
-                value={contribs[goal._id] || ''}
-                onChange={e => setContribs(c => ({ ...c, [goal._id]: e.target.value }))}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') handleContrib(goal)
-                }}
-                autoFocus
-              />
-              <button
-                type="button"
-                className={sStyles.btnDepositSubmit}
-                onClick={() => { playTick(); handleContrib(goal); }}
-              >
-                Deposit
-              </button>
+          {/* Inline Transfer In / Out Panel */}
+          {isMoveOpen && (
+            <div className={sStyles.movePanel}>
+              {!bankAccounts.length ? (
+                <div className={sStyles.noAccountNote}>Add a cash, bank, or e-wallet account in Accounts first.</div>
+              ) : (
+                <>
+                  <div className={sStyles.moveFieldRow}>
+                    <label className={sStyles.fieldLabel} htmlFor={`goal-move-account-${goal._id}`}>
+                      {moveDirection === 'in' ? 'From account' : 'To account'}
+                    </label>
+                    <select
+                      id={`goal-move-account-${goal._id}`}
+                      className={sStyles.moveSelect}
+                      value={moveState.accountId}
+                      onChange={e => updateMoveState({ accountId: e.target.value })}
+                    >
+                      {bankAccounts.map(acc => (
+                        <option key={acc._id} value={acc._id}>
+                          {acc.name} ({fmt(acc.balance, s)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className={sStyles.customDepositInputRow}>
+                    <input
+                      ref={node => { moveInputRefs.current[goal._id] = node }}
+                      type="number"
+                      min="0"
+                      inputMode="decimal"
+                      className={sStyles.depositInput}
+                      placeholder={`Amount (${s})`}
+                      value={moveState.amount}
+                      onChange={e => updateMoveState({ amount: e.target.value })}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') handleGoalTransfer(goal, moveDirection)
+                      }}
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      className={sStyles.btnDepositSubmit}
+                      disabled={transferBusy}
+                      onClick={() => { playTick(); handleGoalTransfer(goal, moveDirection) }}
+                    >
+                      {transferBusy ? 'Moving…' : moveDirection === 'in' ? 'Transfer in' : 'Transfer out'}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -303,11 +389,29 @@ export default function Savings({
               >
                 ✎ Edit
               </button>
+              {hasPocket && (
+                <button
+                  type="button"
+                  className={`${sStyles.btnMini} ${isMoveOpen && moveDirection === 'out' ? sStyles.btnPresetActive : ''}`}
+                  onClick={() => toggleMove(goal, 'out')}
+                  title="Move money back to an account"
+                >
+                  ↩ Transfer out
+                </button>
+              )}
               <button
                 type="button"
                 className={`${sStyles.btnMini} ${sStyles.btnMiniDanger}`}
                 onClick={async () => {
                   playTick()
+                  if (hasPocket) {
+                    notifyApp({
+                      title: 'Move money out first',
+                      message: 'This goal holds money from an account. Transfer it out before you delete the goal.',
+                      tone: 'warning',
+                    })
+                    return
+                  }
                   if (await confirmDeleteApp(goal.name)) {
                     await fsDel(user.uid, 'goals', goal._id)
                   }
@@ -445,6 +549,12 @@ export default function Savings({
                 </div>
               </div>
 
+              {(Number(editGoal?.pocketBalance) || 0) > 0 && (
+                <div className={sStyles.pocketNote}>
+                  Includes {money(Number(editGoal.pocketBalance) || 0)} moved from an account. Transfer that money out before you lower this amount.
+                </div>
+              )}
+
               <div className={sStyles.formRowTwoCol}>
                 <div className={sStyles.field}>
                   <label className={sStyles.fieldLabel} htmlFor="goal-date">Target Date (Optional)</label>
@@ -458,14 +568,14 @@ export default function Savings({
                 </div>
 
                 <div className={sStyles.field}>
-                  <label className={sStyles.fieldLabel} htmlFor="goal-account">Link to Account (Optional)</label>
+                  <label className={sStyles.fieldLabel} htmlFor="goal-account">Default Account (Optional)</label>
                   <select
                     id="goal-account"
                     className={sStyles.fieldInput}
                     value={form.accountId}
                     onChange={e => set('accountId', e.target.value)}
                   >
-                    <option value="">Virtual tracking (No account link)</option>
+                    <option value="">No default (choose on each transfer)</option>
                     {bankAccounts.map(acc => (
                       <option key={acc._id} value={acc._id}>
                         {acc.name} ({fmt(acc.balance, s)})

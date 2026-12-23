@@ -213,7 +213,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
     } else if (!(await confirmDeleteApp(tx.desc || 'this transfer'))) return
 
     if (tx.type === 'transfer') {
-      await fsDeleteTransfer(user.uid, tx, data.accounts)
+      await fsDeleteTransfer(user.uid, tx, data.accounts, data.goals)
       notifyApp({ title: 'Transfer deleted', message: 'The transfer record has been removed and balances reversed.', tone: 'success' })
       return
     }
@@ -544,7 +544,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                           <div className={hStyles.txMetaRow}>
                             <span className={hStyles.txCat}>
                               {tx.type === 'transfer'
-                                ? `${tx.fromAccountName || 'Account'} → ${tx.toAccountName || 'Account'}`
+                                ? `${tx.fromGoalName || tx.fromAccountName || 'Account'} → ${tx.toGoalName || tx.toAccountName || 'Account'}`
                                 : [tx.cat, tx.subcat].filter(Boolean).join(' · ')}
                             </span>
                             {acc && (

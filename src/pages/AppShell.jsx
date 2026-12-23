@@ -23,6 +23,7 @@ import AccountsAndDebts from './AccountsAndDebts'
 import SavingsAndBudget from './SavingsAndBudget'
 import HistoryAndInsights from './HistoryAndInsights'
 import { ChangelogModal } from '../components/modals/ChangelogModal'
+import { LATEST_RELEASE } from '../releaseNotes'
 import Recurring from './Recurring'
 import { Button } from '../components/ui/Button'
 import {
@@ -400,10 +401,10 @@ export default function AppShell({ user }) {
 
   useEffect(() => {
     try {
-      if (typeof __COMMIT_HASH__ !== 'undefined' && __COMMIT_HASH__) {
-        const lastSeen = localStorage.getItem('buhay_last_commit')
-        if (lastSeen !== __COMMIT_HASH__) {
-          setChangelogData({ hash: __COMMIT_HASH__, message: __COMMIT_MESSAGE__ })
+      if (LATEST_RELEASE) {
+        const lastSeen = localStorage.getItem('buhay_last_release')
+        if (lastSeen !== LATEST_RELEASE.id) {
+          setChangelogData({ hash: LATEST_RELEASE.id, notes: LATEST_RELEASE.notes })
         }
       }
     } catch (e) {}
@@ -411,7 +412,7 @@ export default function AppShell({ user }) {
 
   function dismissChangelog() {
     if (changelogData) {
-      localStorage.setItem('buhay_last_commit', changelogData.hash)
+      localStorage.setItem('buhay_last_release', changelogData.hash)
       setChangelogData(null)
     }
   }

@@ -292,6 +292,49 @@
   border-color: var(--accent);
 }
 
+.btnPreset:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.movePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: color-mix(in srgb, var(--surface2) 82%, transparent);
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.moveFieldRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.moveSelect {
+  width: 100%;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--border2) 70%, transparent);
+  border-radius: 8px;
+  min-height: var(--control-h, 44px);
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.noAccountNote,
+.pocketNote {
+  font-size: 12px;
+  color: var(--text2);
+  line-height: 1.4;
+}
+
+.noAccountNote {
+  color: var(--amber);
+}
+
 /* Custom Deposit Input Row */
 .customDepositInputRow {
   display: flex;

@@ -1,8 +1,11 @@
 import styles from '../../pages/AppShell.module.css'
 import Button from '../ui/Button'
 
+const DEFAULT_NOTES = ["We've added some exciting new improvements to your financial cockpit!"]
+
 export function ChangelogModal({ changelogData, dismissChangelog }) {
   if (!changelogData) return null
+  const notes = changelogData.notes?.length ? changelogData.notes : DEFAULT_NOTES
 
   return (
     <div className={styles.changelogOverlay} onClick={dismissChangelog}>
@@ -17,7 +20,11 @@ export function ChangelogModal({ changelogData, dismissChangelog }) {
         <div className={styles.changelogBadge}>🎉 Buhay Updated</div>
         <h2 className={styles.changelogTitle}>What&apos;s New in Buhay</h2>
         <div className={styles.changelogContent}>
-          <p>{(changelogData.message || "We've added some exciting new improvements to your financial cockpit!").replace(/^(feat|fix|refactor|perf|chore|style)\([^)]+\):\s*/i, '').replace(/^(feat|fix|refactor|perf|chore|style):\s*/i, '')}</p>
+          <ul className={styles.changelogList}>
+            {notes.map((note, index) => (
+              <li key={index}>{note}</li>
+            ))}
+          </ul>
         </div>
         <div className={styles.changelogActions}>
           <Button type="button" variant="primary" fullWidth onClick={dismissChangelog}>
