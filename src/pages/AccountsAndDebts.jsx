@@ -21,6 +21,7 @@ export default function AccountsAndDebts({ user, data, profile = {}, symbol, pri
   const accounts = Array.isArray(data?.accounts) ? data.accounts : []
   const debts = Array.isArray(data?.debts) ? data.debts : []
   const holdings = Array.isArray(data?.portfolioHoldings) ? data.portfolioHoldings : []
+  const goals = Array.isArray(data?.goals) ? data.goals : []
 
   const [cryptoPriceMap, setCryptoPriceMap] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -45,7 +46,7 @@ export default function AccountsAndDebts({ user, data, profile = {}, symbol, pri
     }
   }, [holdings])
 
-  const cashAssets = getBuhayTotalAssets(accounts, [])
+  const cashAssets = getBuhayTotalAssets(accounts, [], null, goals)
   const cryptoAssets = getBuhayTotalAssets([], holdings, profile?.cryptoPrices || cryptoPriceMap, [], profile?.cryptoForexRate)
   const totalAssets = cashAssets + cryptoAssets
   const totalDebts = getBuhayTotalDebts(accounts, debts)

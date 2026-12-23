@@ -1020,7 +1020,7 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
                               if (!ok) return
                               try {
                                 if (tx.type === 'transfer') {
-                                  await fsDeleteTransfer(user.uid, tx, data.accounts)
+                                  await fsDeleteTransfer(user.uid, tx, data.accounts, data.goals)
                                 } else {
                                   const col = tx.type === 'income' ? 'income' : 'expenses'
                                   await fsDeleteTransaction(user.uid, col, tx, data.accounts)

@@ -747,7 +747,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
           type: 'transfer',
           category: 'transfers',
           title: tx.desc || 'Transfer',
-          sub: `${tx.fromAccountName || 'Cash'} → ${tx.toAccountName || 'Bank'}`,
+          sub: `${tx.fromGoalName || tx.fromAccountName || 'Cash'} → ${tx.toGoalName || tx.toAccountName || 'Bank'}`,
           amount: Number(tx.amount) || 0,
           dateKey: ds,
           day: d,
@@ -1307,7 +1307,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
       cancelLabel: 'Keep it',
       tone: 'danger',
     }))) return
-    fsDeleteTransfer(user.uid, transfer, data.accounts).catch(e => console.error(e))
+    fsDeleteTransfer(user.uid, transfer, data.accounts, data.goals).catch(e => console.error(e))
   }
 
   async function handleTogglePaymentStatus(tx) {
@@ -2304,7 +2304,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                   <div key={tx._id} className={calStyles.debtRow}>
                     <div className={calStyles.debtRowMain}>
                       <span className={calStyles.debtRowName}>{tx.desc || 'Transfer'}</span>
-                      <span className={calStyles.debtRowMeta}>{tx.fromAccountName || 'Cash'} → {tx.toAccountName || 'Bank'}</span>
+                      <span className={calStyles.debtRowMeta}>{tx.fromGoalName || tx.fromAccountName || 'Cash'} → {tx.toGoalName || tx.toAccountName || 'Bank'}</span>
                     </div>
                     <div className={calStyles.debtRowAmounts}>
                       <span className={calStyles.debtRowBalance} style={{ color: 'var(--blue)' }}>

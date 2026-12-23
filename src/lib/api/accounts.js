@@ -135,23 +135,47 @@ export async function fsTransferAccounts(uid, transfer = {}, accounts = []) {
 }
 
 
-export async function fsDeleteTransfer(uid, transfer, accounts = []) {
+export async function fsDeleteTransfer(uid, transfer, accounts = [], goals = []) {
   const accountLookup = buildAccountLookup(accounts)
   const fromAccountId = transfer.fromAccountId
   const toAccountId = transfer.toAccountId
   const amount = Number(transfer.amount) || 0
   const adjustments = new Map()
   const batch = writeBatch(db)
+  const accountBalanceApplied = transfer.accountBalanceApplied !== false
 
   const fromAccount = accountLookup.get(fromAccountId)
   const toAccount = accountLookup.get(toAccountId)
 
-  const accountBalanceApplied = transfer.accountBalanceApplied !== false
-  if (accountBalanceApplied && fromAccount) {
-    queueAccountAdjustment(adjustments, fromAccountId, -getTransferOutDelta(fromAccount, amount))
-  }
-  if (accountBalanceApplied && toAccount) {
-    queueAccountAdjustment(adjustments, toAccountId, -getTransferInDelta(toAccount, amount))
+  if (transfer.toGoalId || transfer.fromGoalId) {
+    const isDeposit = Boolean(transfer.toGoalId)
+    const goalId = transfer.toGoalId || transfer.fromGoalId
+    const accountId = isDeposit ? fromAccountId : toAccountId
+    const account = accountLookup.get(accountId)
+    if (accountBalanceApplied && account) {
+      queueAccountAdjustment(adjustments, accountId, isDeposit ? amount : -amount)
+    }
+    let goal = (Array.isArray(goals) ? goals : []).find(item => item?._id === goalId)
+    if (!goal && goalId) {
+      const goalSnap = await getDoc(doc(db, 'users', uid, 'goals', goalId))
+      if (goalSnap.exists()) goal = goalSnap.data()
+    }
+    if (goal) {
+      const current = Number(goal.current) || 0
+      const pocketBalance = Number(goal.pocketBalance) || 0
+      const delta = isDeposit ? -amount : amount
+      batch.update(doc(db, 'users', uid, 'goals', goalId), {
+        current: Math.max(0, current + delta),
+        pocketBalance: Math.max(0, pocketBalance + delta),
+      })
+    }
+  } else {
+    if (accountBalanceApplied && fromAccount) {
+      queueAccountAdjustment(adjustments, fromAccountId, -getTransferOutDelta(fromAccount, amount))
+    }
+    if (accountBalanceApplied && toAccount) {
+      queueAccountAdjustment(adjustments, toAccountId, -getTransferInDelta(toAccount, amount))
+    }
   }
 
   batch.delete(doc(db, 'users', uid, 'transfers', transfer._id))

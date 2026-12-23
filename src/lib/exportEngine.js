@@ -91,7 +91,7 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
     ...transfersList.map(t => ({
       ...t,
       _ledgerType: 'Transfer',
-      desc: t.desc || `Transfer: ${t.fromAccountName || 'Account'} → ${t.toAccountName || 'Account'}`,
+      desc: t.desc || `Transfer: ${t.fromGoalName || t.fromAccountName || 'Account'} → ${t.toGoalName || t.toAccountName || 'Account'}`,
       _signedAmount: Number(t.amount) || 0,
     })),
   ].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
@@ -106,7 +106,7 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
         escapeCsv(tx.desc || tx.name || ''),
         escapeCsv(tx.cat || ''),
         escapeCsv(tx.subcat || ''),
-        escapeCsv(tx.accountName || tx.fromAccountName || tx.account || ''),
+        escapeCsv(tx.accountName || tx.fromGoalName || tx.fromAccountName || tx.account || ''),
         escapeCsv(fmtNum(tx.amount)),
         escapeCsv(tx.unpaid ? 'Pending / Unpaid' : 'Completed / Paid'),
         escapeCsv(tx.recur || tx.frequency || 'One-time'),

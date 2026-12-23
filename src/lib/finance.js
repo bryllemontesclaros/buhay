@@ -253,13 +253,15 @@ export function getBuhayTotalAssets(accounts = [], holdings = [], livePrices = n
     return sum + (qty * livePriceInPhp)
   }, 0)
 
-  // Savings goals earmark cash already included in account balances; do not
-  // count the goal progress as a second asset.
-  return accountsSum + holdingsSum
+  // Only money moved into a goal pocket left the accounts. Opening saved amounts
+  // were already part of account balances, so count just the pocket balances.
+  const safeSavings = Array.isArray(savings) ? savings.filter(Boolean) : []
+  const pocketsSum = sumBy(safeSavings, g => Number(g?.pocketBalance) || 0)
+  return accountsSum + holdingsSum + pocketsSum
 }
 
 export function getBuhayNetWorth(accounts = [], debts = [], savings = [], holdings = [], targetDate = null) {
-  return getBuhayTotalAssets(accounts, holdings) - getBuhayTotalDebts(accounts, debts, targetDate)
+  return getBuhayTotalAssets(accounts, holdings, null, savings) - getBuhayTotalDebts(accounts, debts, targetDate)
 }
 
 export function getCurrentBalance(accounts = [], debts = []) {
@@ -316,6 +318,14 @@ export function getActualLedger(accounts = [], transfers = [], income = [], expe
     
   const transferEntries = safeTransfers.map(tx => {
     if (!tx) return null
+
+    // Goal pocket moves: money leaves liquid cash on transfer in and returns on
+    // transfer out. The goal side is never a liquid account.
+    if (tx.toGoalId || tx.fromGoalId) {
+      const sign = tx.toGoalId ? -1 : 1
+      return toLedgerEntry({ ...tx, accountBalanceApplied: true }, sign, anchorDateStr)
+    }
+
     const fromLiquid = isLiquid(tx.fromAccountId)
     const toLiquid = isLiquid(tx.toAccountId)
     
@@ -443,10 +453,15 @@ function getProjectedLedgerBetweenDates(accounts = [], transfers = [], income = 
   safeTransfers.forEach(tx => {
     const d = normalizeDate(tx?.date)
     if (!d || d <= anchor || d > target) return
-    const fromLiquid = isLiquid(tx.fromAccountId)
-    const toLiquid = isLiquid(tx.toAccountId)
-    if (fromLiquid === toLiquid) return
-    const sign = fromLiquid ? -1 : 1
+    let sign = 0
+    if (tx.toGoalId || tx.fromGoalId) {
+      sign = tx.toGoalId ? -1 : 1
+    } else {
+      const fromLiquid = isLiquid(tx.fromAccountId)
+      const toLiquid = isLiquid(tx.toAccountId)
+      if (fromLiquid === toLiquid) return
+      sign = fromLiquid ? -1 : 1
+    }
     const key = tx._id || `trsf:${d}:${tx.amount}:${tx.fromAccountId}->${tx.toAccountId}`
     if (!seen.has(key)) {
       seen.add(key)
@@ -664,11 +679,14 @@ export function getMonthForecast(
   ]
   const allTransfersRaw = activeTransfers
 
+  const isTransferFromLiquid = tx => (tx.toGoalId ? true : tx.fromGoalId ? false : isLiquid(tx.fromAccountId))
+  const isTransferToLiquid = tx => (tx.fromGoalId ? true : tx.toGoalId ? false : isLiquid(tx.toAccountId))
+
   // Map effective Liquid Income (True Cash Additions)
   const effectiveLiquidIncome = [
     ...allIncomeRaw.filter(tx => isLiquid(tx.accountId)),
     ...allTransfersRaw
-      .filter(tx => !isLiquid(tx.fromAccountId) && isLiquid(tx.toAccountId))
+      .filter(tx => !isTransferFromLiquid(tx) && isTransferToLiquid(tx))
       .map(tx => ({ ...tx, amount: tx.amount, date: tx.date })),
   ]
 
@@ -676,7 +694,7 @@ export function getMonthForecast(
   const effectiveLiquidExpenses = [
     ...allExpensesRaw.filter(tx => isLiquid(tx.accountId)),
     ...allTransfersRaw
-      .filter(tx => isLiquid(tx.fromAccountId) && !isLiquid(tx.toAccountId))
+      .filter(tx => isTransferFromLiquid(tx) && !isTransferToLiquid(tx))
       .map(tx => ({ ...tx, amount: tx.amount, date: tx.date })),
   ]
 
