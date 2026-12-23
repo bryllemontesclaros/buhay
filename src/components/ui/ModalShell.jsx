@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 /**
@@ -30,6 +30,52 @@ export default function ModalShell({
   const prevActiveElementRef = useRef(null)
   const generatedId = useId()
   const effectiveTitleId = customTitleId || (title ? `modal-title-${generatedId}` : undefined)
+  const [viewportStyle, setViewportStyle] = useState(null)
+
+  // Keep the modal inside the visible screen when the mobile keyboard opens.
+  // The app locks the layout viewport, so fixed overlays would otherwise sit behind the keyboard.
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return undefined
+    const vv = window.visualViewport
+    if (!vv) return undefined
+
+    function keepFocusedFieldVisible() {
+      const panel = panelRef.current
+      const active = document.activeElement
+      if (!panel || !active || !panel.contains(active)) return
+      const panelRect = panel.getBoundingClientRect()
+      const activeRect = active.getBoundingClientRect()
+      if (activeRect.bottom > panelRect.bottom - 8) {
+        panel.scrollTop += activeRect.bottom - panelRect.bottom + 12
+      } else if (activeRect.top < panelRect.top + 8) {
+        panel.scrollTop -= panelRect.top - activeRect.top + 12
+      }
+    }
+
+    function updateViewport() {
+      const layoutHeight = window.innerHeight
+      const height = vv.height
+      const top = vv.offsetTop
+      if (Math.abs(height - layoutHeight) > 60 || top > 1) {
+        setViewportStyle({ top: `${top}px`, height: `${height}px`, bottom: 'auto', left: '0', right: '0' })
+        window.requestAnimationFrame(keepFocusedFieldVisible)
+      } else {
+        setViewportStyle(null)
+      }
+    }
+
+    updateViewport()
+    vv.addEventListener('resize', updateViewport)
+    vv.addEventListener('scroll', updateViewport)
+    window.addEventListener('resize', updateViewport)
+    panelRef.current?.addEventListener('focusin', keepFocusedFieldVisible)
+    return () => {
+      vv.removeEventListener('resize', updateViewport)
+      vv.removeEventListener('scroll', updateViewport)
+      window.removeEventListener('resize', updateViewport)
+      panelRef.current?.removeEventListener('focusin', keepFocusedFieldVisible)
+    }
+  }, [isOpen])
 
   // 1. Manage focus & scroll locking
   useEffect(() => {
@@ -126,7 +172,7 @@ export default function ModalShell({
   return createPortal(
     <div
       className={overlayClassName}
-      style={overlayStyle}
+      style={{ ...overlayStyle, ...(viewportStyle || {}) }}
       role="presentation"
       onClick={handleOverlayClick}
     >

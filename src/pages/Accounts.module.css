@@ -725,6 +725,48 @@
 
 .fieldInputBig:focus {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.adjustInputRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.adjustInputRow .fieldInputBig {
+  padding-right: 60px;
+}
+
+.adjustSignToggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text2);
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.adjustSignToggle:hover,
+.adjustSignToggle:focus-visible {
+  border-color: var(--accent);
+  color: var(--text);
 }
 
 /* Strip native browser number spinners */
@@ -1269,14 +1311,36 @@
     border-top-left-radius: 26px;
     border-top-right-radius: 26px;
     border-bottom: none;
-    max-height: 90vh;
+    max-height: min(90vh, 100%);
     overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     animation: slideUpMobile 0.28s cubic-bezier(0.16, 1, 0.3, 1);
     box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.25);
     padding-bottom: max(16px, env(safe-area-inset-bottom, 16px));
   }
   .bottomSheetHandle {
     display: block;
+  }
+  .adjustModalCard .modalHeader {
+    padding: 12px 16px 10px;
+  }
+  .adjustModalCard .modalBody {
+    padding: 12px 16px 14px;
+    gap: 12px;
+  }
+  .adjustModalCard .modalActions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin-top: 0;
+    padding: 10px 0 2px;
+    background: var(--surface);
+  }
+  .adjustModalCard .fieldInputBig {
+    font-size: 28px;
+    padding-top: 10px;
+    padding-bottom: 10px;
   }
   .commandBar {
     padding: 14px 16px;
@@ -1329,6 +1393,9 @@
     width: 100%;
     min-height: 44px;
     font-size: 15px;
+  }
+  .adjustModalCard .modalActions {
+    margin-top: 0;
   }
   .groupHeader {
     flex-wrap: wrap;
