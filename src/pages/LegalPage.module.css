@@ -50,7 +50,7 @@
   border-radius: 999px;
   border: 1px solid #a7f3d0;
   background: #ecfdf5;
-  color: #059669;
+  color: #175c43;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
@@ -107,7 +107,7 @@
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #059669;
+  color: #175c43;
   margin-bottom: 12px;
 }
 
@@ -123,7 +123,7 @@
 }
 
 .summaryPoints li::marker {
-  color: #10b981;
+  color: #175c43;
 }
 
 .content {
@@ -172,18 +172,18 @@
 }
 
 .sectionList li::marker {
-  color: #10b981;
+  color: #175c43;
 }
 
 .contactLink {
-  color: #059669;
+  color: #175c43;
   text-decoration: underline;
   font-weight: 700;
   text-underline-offset: 2px;
 }
 
 .contactLink:hover {
-  color: #047857;
+  color: #0f4532;
 }
 
 /* Responsive */

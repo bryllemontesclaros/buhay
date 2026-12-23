@@ -48,8 +48,7 @@ export default function LandingPage() {
       <main>
         <section className={styles.hero}>
           <div className={styles.heroCopy}>
-            <h1>Buhay</h1>
-            <p className={styles.lede}>Know what you have today. See what your money is set to do next.</p>
+            <h1>Know what you have today. See what your money is set to do next.</h1>
             <div className={styles.heroActions}>
               <button type="button" className={styles.startButton} onClick={handleStart}>{isSignedIn ? 'Open your calendar' : 'Get started'}</button>
               <span className={styles.reassurance}>Accounts, cashflow, and your day-by-day history.</span>
@@ -59,6 +58,7 @@ export default function LandingPage() {
           <div className={styles.preview} aria-label="Illustrative Buhay calendar with sample balances and transactions">
             <div className={styles.previewTop}>
               <div className={styles.previewTitle}><strong>Cash calendar</strong><span>December 2026</span></div>
+              <span className={styles.sampleTag}>Sample data</span>
             </div>
             <div className={styles.previewContent}>
               <div className={styles.calendarPreview}>
