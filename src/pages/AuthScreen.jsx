@@ -29,6 +29,12 @@ const REMEMBERED_EMAIL_KEY = 'buhay_remembered_email'
 const REMEMBERED_EMAIL_MODE_KEY = 'buhay_remembered_email_enabled'
 const AUTH_FLASH_KEY = 'buhay_auth_flash'
 
+const STORY_POINTS = [
+  { label: '30-Day Cashflow', title: 'Predict every balance dip', text: 'Know your exact liquidity before bills arrive.' },
+  { label: 'Multi-Account Radar', title: 'Unified liquidity and net worth', text: 'Cash, bank, GCash, Maya, and crypto in one view.' },
+  { label: 'Smart Commitments', title: 'Fixed bills and safe daily spend', text: 'Paced budget limits without overdrafts.' },
+]
+
 function safeGet(key, fallback = '') {
   try {
     const value = localStorage.getItem(key)
@@ -160,71 +166,52 @@ export default function AuthScreen() {
       <div className={styles.shell}>
         <aside className={styles.storyPanel}>
           <div className={styles.storyIntro}>
-            <div className={styles.logoWrap} style={{ marginBottom: '16px' }}>
+            <div className={styles.logoWrap}>
               <BrandLogo to="/" />
             </div>
-            <div className={styles.storyKicker}>Bawat araw, mas malinaw.</div>
+            <p className={styles.storyTagline}>Bawat araw, mas malinaw.</p>
             <h1 className={styles.storyTitle}>Predict your cashflow. Control every peso.</h1>
             <p className={styles.storyText}>
               A calm, private personal finance cockpit that combines 30-day runway projection, multi-account liquidity tracking, envelope budgets, and automated bill scheduling.
             </p>
-            <div className={styles.storyStrip}>
-              <span>🛡️ Zero bank passwords</span>
-              <span>🔒 100% Private</span>
-              <span>⚡ 30-Day Runway</span>
-            </div>
           </div>
 
-          <div className={styles.previewCard} aria-hidden="true">
-            <div className={styles.previewTop}>
-              <span>Financial Clarity</span>
-              <strong>{tab === 'login' ? 'Continue your runway' : 'Set your baseline'}</strong>
-            </div>
-            <div className={styles.previewSpaceList}>
-              <div className={`${styles.previewSpace} ${styles.previewSpaceBuhay}`}>
-                <span>30-Day Cashflow</span>
-                <strong>Predict Every Balance Dip</strong>
-                <em>Know your exact liquidity before bills arrive</em>
-              </div>
-              <div className={`${styles.previewSpace} ${styles.previewSpaceBuhay}`}>
-                <span>Multi-Account Radar</span>
-                <strong>Unified Liquidity & Net Worth</strong>
-                <em>Cash, Bank, GCash, Maya, and Crypto</em>
-              </div>
-              <div className={`${styles.previewSpace} ${styles.previewSpaceBuhay}`}>
-                <span>Smart Commitments</span>
-                <strong>Fixed Bills & Safe Daily Spend</strong>
-                <em>Paced budget limits with zero overdrafts</em>
-              </div>
-            </div>
-          </div>
+          <ul className={styles.storyList}>
+            {STORY_POINTS.map(point => (
+              <li key={point.label}>
+                <span>{point.label}</span>
+                <strong>{point.title}</strong>
+                <em>{point.text}</em>
+              </li>
+            ))}
+          </ul>
+
+          <ul className={styles.storyStrip}>
+            <li>Zero bank passwords</li>
+            <li>100% private</li>
+            <li>30-day runway</li>
+          </ul>
         </aside>
 
         <div className={styles.card}>
           <div className={styles.cardHeader}>
             <div className={styles.cardBrand}>Buhay</div>
-            <div className={styles.cardEyebrow}>{showForgot ? 'Account recovery' : tab === 'register' ? 'Quick setup' : 'Secure sign in'}</div>
-            <div className={styles.cardTitle}>{authTitle}</div>
-            <div className={styles.cardSubtitle}>{authSubtitle}</div>
-            <div className={styles.mobileTrustStrip}>
-              <span>🛡️ Zero bank passwords</span>
-              <span>🔒 100% Private</span>
-              <span>⚡ 30-Day Runway</span>
-            </div>
+            <h2 className={styles.cardTitle}>{authTitle}</h2>
+            <p className={styles.cardSubtitle}>{authSubtitle}</p>
           </div>
 
           {!showForgot ? (
             <>
-              <div className={styles.tabs}>
-                <button className={`${styles.tab} ${tab === 'login' ? styles.active : ''}`} onClick={() => { setTab('login'); setError(''); setSuccess('') }}>Log in</button>
-                <button className={`${styles.tab} ${tab === 'register' ? styles.active : ''}`} onClick={() => { setTab('register'); setError(''); setSuccess('') }}>Create account</button>
+              <div className={styles.tabs} role="tablist" aria-label="Account action">
+                <button type="button" role="tab" aria-selected={tab === 'login'} className={`${styles.tab} ${tab === 'login' ? styles.active : ''}`} onClick={() => { setTab('login'); setError(''); setSuccess('') }}>Log in</button>
+                <button type="button" role="tab" aria-selected={tab === 'register'} className={`${styles.tab} ${tab === 'register' ? styles.active : ''}`} onClick={() => { setTab('register'); setError(''); setSuccess('') }}>Create account</button>
               </div>
 
               {error && <div className={styles.error} role="alert">{error}</div>}
               {success && <div className={styles.successMsg} role="status" aria-live="polite">{success}</div>}
 
               {tab === 'login' ? (
-                <form onSubmit={handleLogin}>
+                <form onSubmit={handleLogin} noValidate>
                   <div className={styles.field}><label htmlFor="login-email">Email</label><input id="login-email" type="email" placeholder="you@example.com" value={form.email} onChange={e => set('email', e.target.value)} autoComplete="email" /></div>
                   <div className={styles.field}>
                     <label htmlFor="login-password">Password</label>
@@ -248,18 +235,20 @@ export default function AuthScreen() {
                       </button>
                     </div>
                   </div>
-                  <label className={styles.checkRow}>
-                    <input type="checkbox" checked={rememberMe} onChange={e => setRememberMe(e.target.checked)} />
-                    <span>Keep me signed in</span>
-                  </label>
-                  <button type="button" className={styles.forgotLink} onClick={() => { setShowForgot(true); setResetEmail(form.email); setError('') }}>Forgot password?</button>
+                  <div className={styles.loginOptions}>
+                    <label className={styles.checkRow}>
+                      <input type="checkbox" checked={rememberMe} onChange={e => setRememberMe(e.target.checked)} />
+                      <span>Keep me signed in</span>
+                    </label>
+                    <button type="button" className={styles.forgotLink} onClick={() => { setShowForgot(true); setResetEmail(form.email); setError('') }}>Forgot password?</button>
+                  </div>
                   <button className={styles.btnPrimary} type="submit" disabled={loading}>{loading ? 'Logging in...' : 'Log in'}</button>
                   <p className={styles.legalNotice}>
                     By continuing, you agree to Buhay&apos;s <Link className={styles.legalLink} to="/terms">Terms of Use</Link> and acknowledge the <Link className={styles.legalLink} to="/privacy">Privacy Policy</Link>.
                   </p>
                 </form>
               ) : (
-                <form onSubmit={handleRegister}>
+                <form onSubmit={handleRegister} noValidate>
                   <div className={styles.field}><label htmlFor="register-name">Full name</label><input id="register-name" type="text" placeholder="Juan dela Cruz" value={form.name} onChange={e => set('name', e.target.value)} autoComplete="name" /></div>
                   <div className={styles.field}><label htmlFor="register-email">Email</label><input id="register-email" type="email" placeholder="you@example.com" value={form.email} onChange={e => set('email', e.target.value)} autoComplete="email" /></div>
                   <div className={styles.field}>
@@ -306,7 +295,7 @@ export default function AuthScreen() {
                       </button>
                     </div>
                   </div>
-                  <div className={styles.field}><label htmlFor="register-invite-code">Access Code</label><input id="register-invite-code" type="text" placeholder="BUHAY-BETA" value={form.inviteCode} onChange={e => set('inviteCode', e.target.value)} autoComplete="off" /></div>
+                  <div className={styles.field}><label htmlFor="register-invite-code">Access code</label><input id="register-invite-code" type="text" placeholder="BUHAY-BETA" value={form.inviteCode} onChange={e => set('inviteCode', e.target.value)} autoComplete="off" /></div>
                   <button className={styles.btnPrimary} type="submit" disabled={loading}>{loading ? 'Creating account...' : 'Create account & launch'}</button>
                   <p className={styles.legalNotice}>
                     By creating an account, you agree to Buhay&apos;s <Link className={styles.legalLink} to="/terms">Terms of Use</Link> and acknowledge the <Link className={styles.legalLink} to="/privacy">Privacy Policy</Link>.
@@ -317,18 +306,19 @@ export default function AuthScreen() {
           ) : (
             <>
               {error && <div className={styles.error} role="alert">{error}</div>}
-              <form onSubmit={handleReset}>
+              <form onSubmit={handleReset} noValidate>
                 <div className={styles.field}><label htmlFor="reset-email">Email</label><input id="reset-email" type="email" placeholder="you@example.com" value={resetEmail} onChange={e => setResetEmail(e.target.value)} autoFocus /></div>
                 <button className={styles.btnPrimary} type="submit" disabled={resetLoading}>{resetLoading ? 'Sending...' : 'Send reset link'}</button>
               </form>
               <button type="button" className={styles.backLink} onClick={() => { setShowForgot(false); setError('') }}>← Back to login</button>
             </>
           )}
-          <div className={styles.trustStrip}>
-            <span>Zero Bank Credentials</span>
-            <span>Client-Side Privacy</span>
-            <span>1-Click CSV Export</span>
-          </div>
+
+          <ul className={styles.trustStrip}>
+            <li>Zero bank credentials</li>
+            <li>Client-side privacy</li>
+            <li>1-click CSV export</li>
+          </ul>
         </div>
       </div>
     </div>

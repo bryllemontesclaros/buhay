@@ -14,12 +14,12 @@ const STEP_DETAILS = {
 }
 
 const ACCOUNT_PRESETS = [
-  { name: 'Physical Cash', type: 'Cash', color: '#22d87a', icon: '💵' },
-  { name: 'GCash / Maya', type: 'E-wallet', color: '#007dfc', icon: '📱' },
-  { name: 'Primary Bank (BDO/BPI)', type: 'Bank', color: '#6eb5ff', icon: '🏦' },
-  { name: 'High-Yield Savings', type: 'Bank', color: '#b48eff', icon: '💰' },
-  { name: 'Crypto Holdings', type: 'Investment', color: '#ffb347', icon: '₿' },
-  { name: 'Credit Card', type: 'Credit Card', color: '#ff5370', icon: '💳' },
+  { name: 'Physical Cash', type: 'Cash', color: '#22d87a' },
+  { name: 'GCash / Maya', type: 'E-wallet', color: '#007dfc' },
+  { name: 'Primary Bank (BDO/BPI)', type: 'Bank', color: '#6eb5ff' },
+  { name: 'High-Yield Savings', type: 'Bank', color: '#b48eff' },
+  { name: 'Crypto Holdings', type: 'Investment', color: '#ffb347' },
+  { name: 'Credit Card', type: 'Credit Card', color: '#ff5370' },
 ]
 
 const BILL_PRESETS = [
@@ -272,7 +272,6 @@ export default function Onboarding({ user, onComplete }) {
                     className={styles.presetChip}
                     onClick={() => addAccount(preset)}
                   >
-                    <span>{preset.icon}</span>
                     <span>{preset.name}</span>
                   </button>
                 ))}
@@ -455,7 +454,7 @@ export default function Onboarding({ user, onComplete }) {
               </div>
 
               <div className={styles.finalLaunchBox}>
-                <div className={styles.finalLaunchTitle}>🚀 Ready to take full control?</div>
+                <div className={styles.finalLaunchTitle}>Ready to take full control?</div>
                 <p className={styles.finalLaunchText}>
                   Your 30-day cashflow calendar, envelope budget runway, and liquidity dashboard are ready to launch.
                 </p>
