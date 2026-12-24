@@ -773,68 +773,6 @@
   margin-bottom: 1rem;
 }
 
-.ratesGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px;
-}
-
-.rateBaseCard {
-  grid-column: 1 / -1;
-  padding: 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border2);
-  background: var(--surface);
-}
-
-.rateBaseLabel {
-  font-size: 11px;
-  font-weight: 600;
-  margin-bottom: 4px;
-  color: var(--accent);
-}
-
-.rateBaseValue {
-  font-family: var(--font-mono);
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--accent);
-}
-
-.rateCard {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--surface2);
-  border: 1px solid var(--border2);
-}
-
-.rateLabel {
-  font-size: 11px;
-  color: var(--text3);
-  margin-bottom: 4px;
-}
-
-.rateValue {
-  font-family: var(--font-mono);
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.rateMeta,
-.rateSource {
-  font-size: 11px;
-  color: var(--text3);
-}
-
-.rateMeta {
-  margin-top: 3px;
-}
-
-.rateSource {
-  margin-top: 8px;
-}
-
 .goalComposer {
   padding: 14px;
   border-radius: var(--radius-sm);
@@ -1837,8 +1775,6 @@
 
 .summaryItem,
 .overviewStat,
-.rateCard,
-.rateBaseCard,
 .restoreLoadedCard,
 .goalComposer,
 .donateCard,
@@ -2014,8 +1950,7 @@
     flex: 1 1 auto;
   }
 
-  .summaryGrid,
-  .ratesGrid {
+  .summaryGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

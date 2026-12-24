@@ -29,6 +29,7 @@ export default function QuickAdjustModal({
   const parsed = parseFloat(adjustNewBalance)
   const hasNumber = adjustNewBalance !== '' && !isNaN(parsed)
   const diff = hasNumber ? parsed - Number(adjustTarget?.balance || 0) : 0
+  const isCreditAccount = adjustTarget?.type === 'Credit Card'
 
   function handleChange(e) {
     const next = sanitizeBalanceInput(e.target.value)
@@ -84,15 +85,17 @@ export default function QuickAdjustModal({
                   onChange={handleChange}
                   autoFocus
                 />
-                <button
-                  type="button"
-                  className={accStyles.adjustSignToggle}
-                  onClick={toggleSign}
-                  aria-label="Toggle negative balance"
-                  title="Toggle negative balance"
-                >
-                  ±
-                </button>
+                {isCreditAccount && (
+                  <button
+                    type="button"
+                    className={accStyles.adjustSignToggle}
+                    onClick={toggleSign}
+                    aria-label="Toggle negative balance"
+                    title="Toggle negative balance"
+                  >
+                    ±
+                  </button>
+                )}
               </div>
             </div>
 

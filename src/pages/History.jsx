@@ -203,23 +203,31 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
       const scheduledCycleLabel = formatRecurringDateLabel(tx.recurrenceOccurrenceKey)
       const actualDateLabel = formatRecurringDateLabel(tx.date)
       const confirmed = await confirmApp({
-        title: 'Delete settled recurring entry?',
-        message: `${tx.desc || 'This entry'} is the real record for the ${scheduledCycleLabel} recurring cycle.${actualDateLabel && actualDateLabel !== scheduledCycleLabel ? ` It was recorded on ${actualDateLabel}.` : ''} Deleting it may let that forecast cycle appear again.`,
-        confirmLabel: 'Delete entry',
-        cancelLabel: 'Keep it',
+        title: `Delete ${tx.desc || 'this recurring entry'}?`,
+        message: `This is the real record for the ${scheduledCycleLabel} recurring cycle.${actualDateLabel && actualDateLabel !== scheduledCycleLabel ? ` It was recorded on ${actualDateLabel}.` : ''} That forecast cycle may show again after it is deleted.`,
+        confirmLabel: 'Delete',
+        cancelLabel: 'Cancel',
         tone: 'danger',
       })
-      if (!confirmed) return
-    } else if (!(await confirmDeleteApp(tx.desc || 'this transfer'))) return
+      if (!confirmed) return false
+    } else if (!(await confirmDeleteApp(tx.desc || 'this transfer'))) return false
 
-    if (tx.type === 'transfer') {
-      await fsDeleteTransfer(user.uid, tx, data.accounts, data.goals)
-      notifyApp({ title: 'Transfer deleted', message: 'The transfer record has been removed and balances reversed.', tone: 'success' })
-      return
+    try {
+      if (tx.type === 'transfer') {
+        await fsDeleteTransfer(user.uid, tx, data.accounts, data.goals)
+        notifyApp({ title: 'Transfer deleted', message: 'The transfer was removed and balances were reversed.', tone: 'success' })
+        return true
+      }
+
+      const collection = tx.type === 'income' ? 'income' : 'expenses'
+      await fsDeleteTransaction(user.uid, collection, tx, data.accounts)
+      notifyApp({ title: 'Transaction deleted', message: `${tx.desc || 'The entry'} was removed and your balance was updated.`, tone: 'success' })
+      return true
+    } catch (error) {
+      console.error(error)
+      notifyApp({ title: 'Delete failed', message: 'Could not delete this entry. Try again.', tone: 'error' })
+      return false
     }
-
-    const collection = tx.type === 'income' ? 'income' : 'expenses'
-    await fsDeleteTransaction(user.uid, collection, tx, data.accounts)
   }
 
   function openEdit(tx) {
@@ -713,12 +721,12 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                 <button
                   type="button"
                   className={hStyles.btnDeleteModal}
-                  onClick={() => {
-                    setEditTx(null)
-                    handleDelete(editTx)
+                  onClick={async () => {
+                    const deleted = await handleDelete(editTx)
+                    if (deleted) setEditTx(null)
                   }}
                 >
-                  Delete
+                  🗑 Delete transaction
                 </button>
                 <button
                   type="button"

@@ -36,11 +36,12 @@ export function confirmApp(input, options = {}) {
 }
 
 export function confirmDeleteApp(name = 'this item') {
+  const label = String(name || 'this item').trim() || 'this item'
   return confirmApp({
-    title: 'Delete item?',
-    message: `Delete ${name}? This cannot be undone.`,
+    title: `Delete ${label}?`,
+    message: 'This cannot be undone.',
     confirmLabel: 'Delete',
-    cancelLabel: 'Keep it',
+    cancelLabel: 'Cancel',
     tone: 'danger',
   })
 }

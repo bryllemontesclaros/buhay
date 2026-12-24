@@ -314,14 +314,14 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
       </div>
 
       {/* 2. HERO AMOUNT INPUT */}
-      <div className={styles.amountDisplay} style={{ color, borderColor: color, background: bgColor }}>
+      <div className={styles.amountDisplay} style={{ color, borderColor: amount ? color : 'var(--border)', background: amount ? bgColor : 'var(--surface)' }}>
         <span className={styles.currencySign}>{s}</span>
         <input
           ref={amountRef}
           className={styles.amountInput}
           inputMode="decimal"
           aria-label="Amount"
-          placeholder="0"
+          placeholder="0.00"
           value={amount}
           onChange={handleAmountChange}
           onKeyDown={e => {
@@ -338,7 +338,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
       <div className={styles.descRow}>
         <input
           className={styles.descInput}
-          placeholder={isIncome ? 'What was this income? (e.g. Salary, Client payment)' : 'What did you buy? (e.g. Groceries, Lunch, Gas)'}
+          placeholder={isIncome ? 'What is this income? (e.g. Salary)' : 'What did you buy? (e.g. Lunch)'}
           value={desc}
           onChange={e => {
             setDesc(e.target.value)
@@ -434,7 +434,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
       {/* 6. SECONDARY ATTRIBUTES (PROGRESSIVE DISCLOSURE) */}
       <details className={styles.advancedBox}>
         <summary className={styles.advancedSummary}>
-          <span>Category & Extra Details</span>
+          <span>Category &amp; extra details</span>
           <small>{cat || 'Auto-categorized'}</small>
         </summary>
         <div className={styles.advancedGrid}>
@@ -496,13 +496,16 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
 
       {/* 7. FAST SAVE DOCK */}
       <div className={styles.saveDock}>
+        <button type="button" className={styles.cancelBtn} onClick={onClose} disabled={saving}>
+          Cancel
+        </button>
         <button
           className={styles.saveBtn}
           style={{ background: done ? 'var(--accent)' : color, color: isIncome || done ? 'var(--accent-contrast, #09090b)' : '#ffffff' }}
           onClick={handleSave}
           disabled={done || saving || !entryDate || !amount || Number.parseFloat(amount) <= 0}
         >
-          {done ? '✓ Saved!' : saving ? 'Saving...' : `${isIncome ? '+ Add Income' : '− Add Expense'} · ${s}${amount || '0'}`}
+          {done ? '✓ Saved!' : saving ? 'Saving...' : `${isIncome ? 'Add income' : 'Add expense'} · ${s}${amount || '0.00'}`}
         </button>
       </div>
     </div>

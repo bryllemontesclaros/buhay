@@ -28,7 +28,7 @@ export function QuickAddModal({
             <div>
               <div className={styles.quickAddEyebrow}>Quick add</div>
               <div className={styles.quickAddTitle} id="quick-add-title">
-                {quickAddSheet.type === 'income' ? 'Log income' : 'Track expense'}
+                {quickAddSheet.type === 'income' ? 'Add income' : 'Add expense'}
               </div>
             </div>
             <button type="button" className={styles.quickAddClose} onClick={closeQuickAdd} aria-label="Close quick add">✕</button>

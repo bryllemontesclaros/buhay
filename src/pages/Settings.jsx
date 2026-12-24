@@ -20,7 +20,6 @@ import { generateStructuredCSV, generateCleanJSONBackup, parseAndValidateBackup 
 import FinancialStatementModal from '../components/FinancialStatementModal'
 import { confirmApp, confirmDeleteApp, notifyApp } from '../lib/appFeedback'
 import { CURRENCIES, displayValue, fmt, formatDisplayDate, maskMoney, playTick, today } from '../lib/utils'
-import { getReferenceRates } from '../lib/currencyRates'
 import styles from './Page.module.css'
 import settStyles from './Settings.module.css'
 
@@ -265,7 +264,6 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   const [exportDone, setExportDone] = useState(false)
   const [jsonExportDone, setJsonExportDone] = useState(false)
   const [showStatementModal, setShowStatementModal] = useState(false)
-  const [rates, setRates] = useState(() => ({ base: 'PHP', data: getReferenceRates('PHP') }))
 
 
   const [accountForm, setAccountForm] = useState({ displayName: '', newEmail: '', password: '' })
@@ -325,11 +323,6 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
     }))
     setEmailVerified(Boolean(auth.currentUser?.emailVerified || user?.emailVerified))
   }, [user])
-
-  useEffect(() => {
-    const base = profileForm.currency || 'PHP'
-    setRates({ data: getReferenceRates(base), base })
-  }, [profileForm.currency])
 
   function setPF(key, value) {
     setProfileForm(current => ({ ...current, [key]: value }))
@@ -592,7 +585,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
       title: 'Reset financial records?',
       message: 'This permanently deletes your transactions, receipts, accounts, credit cards, debts, bills, budgets, and savings records while keeping your account login active. This cannot be undone.',
       confirmLabel: 'Reset data',
-      cancelLabel: 'Keep data',
+      cancelLabel: 'Cancel',
       tone: 'danger',
     })
     if (!confirmed) return
@@ -626,7 +619,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
       title: 'Delete Buhay account?',
       message: 'This permanently removes your account, all financial data, saved receipts, profile, feedback, and login. This cannot be undone.',
       confirmLabel: 'Delete account',
-      cancelLabel: 'Keep account',
+      cancelLabel: 'Cancel',
       tone: 'danger',
     })
     if (!confirmed) return
@@ -984,7 +977,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
         <CardHeader
           eyebrow="Currency"
           title="Currency preference"
-          description="Choose the currency Buhay uses across your money records. Exchange rates stay optional for quick reference."
+          description="Choose the currency Buhay uses across your money records."
         />
 
         <div className={styles.formGroup} style={{ marginBottom: '1.25rem' }}>
@@ -993,37 +986,6 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
             {CURRENCIES.map(currency => <option key={currency.code} value={currency.code}>{currency.symbol} — {currency.label}</option>)}
           </select>
         </div>
-
-        <details className={settStyles.inlineDisclosure} style={{ marginBottom: '1.25rem' }}>
-          <summary className={settStyles.inlineDisclosureSummary}>
-            <span>View exchange rates</span>
-            <small>Helpful context, not a required setting.</small>
-          </summary>
-          <div className={settStyles.inlineDisclosureBody}>
-            {rates ? (
-              <>
-                <div className={settStyles.ratesGrid}>
-                  <div className={settStyles.rateBaseCard}>
-                    <div className={settStyles.rateBaseLabel}>Your currency — Base</div>
-                    <div className={settStyles.rateBaseValue}>{s} {rates.base}</div>
-                  </div>
-                  {['USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'HKD', 'KRW', 'CNY', 'PHP'].filter(code => code !== rates.base).map(code => {
-                    if (!rates.data[code]) return null
-                    const unitsPerForeign = (1 / rates.data[code]).toFixed(2)
-                    return (
-                      <div key={code} className={settStyles.rateCard}>
-                        <div className={settStyles.rateLabel}>1 {code} =</div>
-                        <div className={settStyles.rateValue}>{s}{unitsPerForeign}</div>
-                        <div className={settStyles.rateMeta}>{rates.base}</div>
-                      </div>
-                    )
-                  })}
-                </div>
-                <div className={settStyles.rateSource}>Built-in reference rates only. These values are not live market rates.</div>
-              </>
-            ) : null}
-          </div>
-        </details>
 
         {profileSaved && (
           <div className={`${settStyles.statusBanner} ${settStyles.statusBannerOk}`}>

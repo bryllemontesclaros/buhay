@@ -36,17 +36,17 @@
 }
 
 .typeTabExpense {
-  background: var(--surface);
-  border-color: var(--border);
+  background: var(--expense-dim);
+  border-color: var(--expense);
   color: var(--expense) !important;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .typeTabIncome {
-  background: var(--surface);
-  border-color: var(--border);
+  background: var(--income-dim);
+  border-color: var(--income);
   color: var(--income) !important;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .amountDisplay {
@@ -86,8 +86,8 @@
 }
 
 .amountInput::placeholder {
-  color: currentColor;
-  opacity: 0.25;
+  color: var(--text3);
+  opacity: 0.6;
 }
 
 .descRow {
@@ -232,28 +232,26 @@
 }
 
 .advancedSummary::after {
-  content: '+';
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
+  content: '';
+  width: 18px;
+  height: 18px;
   flex: 0 0 auto;
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--text3);
-  font-family: var(--font-mono);
-  font-size: 14px;
-  line-height: 1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Cpath d='M3 5.25L7 9.25L11 5.25' stroke='%2371717a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 14px;
+  transition: transform 0.15s ease;
 }
 
 .advancedBox[open] .advancedSummary::after {
-  content: '−';
+  transform: rotate(180deg);
 }
 
 .advancedSummary small {
   color: var(--text3);
   font-size: 11px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .advancedGrid {
@@ -292,13 +290,17 @@ select.fieldControl {
 }
 
 .dateFieldDisplay::after {
-  content: '▾';
+  content: '';
   position: absolute;
   right: 12px;
   top: 50%;
+  width: 14px;
+  height: 14px;
   transform: translateY(-50%);
-  font-size: 12px;
-  color: var(--text3);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Cpath d='M3 5.25L7 9.25L11 5.25' stroke='%2371717a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 14px;
 }
 
 .dateFieldNative {
@@ -324,9 +326,37 @@ select.fieldControl {
 
 .saveDock {
   margin-top: 4px;
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.cancelBtn {
+  flex: 0 0 auto;
+  padding: 12px 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text2);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: var(--font-body);
+  min-height: 46px;
+}
+
+.cancelBtn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--border2);
+}
+
+.cancelBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .saveBtn {
+  flex: 1;
   width: 100%;
   padding: 12px 16px;
   border: none;
@@ -340,7 +370,10 @@ select.fieldControl {
 }
 
 .saveBtn:disabled {
-  opacity: 0.4;
+  opacity: 1;
+  background: var(--surface2) !important;
+  color: var(--text3) !important;
+  border: 1px solid var(--border);
   cursor: not-allowed;
 }
 
