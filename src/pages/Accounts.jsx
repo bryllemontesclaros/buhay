@@ -594,13 +594,13 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
                           <div className={accStyles.accountInfo}>
                             <div className={accStyles.accountNameRow}>
                               <span className={accStyles.accountName}>{account.name}</span>
-                              {account.share > 0 && (
-                                <span className={accStyles.sharePill}>{account.share}%</span>
-                              )}
                             </div>
                             <div className={accStyles.accountMeta}>
                               <span className={accStyles.typeDot} style={{ background: account.tone }} />
                               <span>{account.type}</span>
+                              {account.share > 0 && (
+                                <span className={accStyles.sharePill}>{account.share}%</span>
+                              )}
                               {account.notes && <span className={accStyles.accountNotes}>· “{account.notes}”</span>}
                             </div>
                           </div>

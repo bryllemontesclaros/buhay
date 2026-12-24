@@ -311,9 +311,14 @@
   font-weight: 750;
   color: var(--text);
   line-height: 1.2;
-  white-space: nowrap;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .sharePill {
@@ -1368,6 +1373,12 @@
   }
   .accountsGrid {
     grid-template-columns: 1fr;
+  }
+  .accountCardMain {
+    gap: 8px;
+  }
+  .accountBalance {
+    font-size: 18px;
   }
   .transferGrid {
     grid-template-columns: 1fr;
