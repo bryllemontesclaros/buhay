@@ -4,7 +4,13 @@
   gap: 16px;
   width: 100%;
   min-width: 0;
-  overflow-x: hidden;
+  flex: 0 0 auto;
+}
+
+/* Keep sections at full height inside the scrolling sheet. */
+.wrap > * {
+  flex-shrink: 0;
+  min-width: 0;
 }
 
 .typeRow {
@@ -206,6 +212,7 @@
 }
 
 .advancedBox {
+  flex-shrink: 0;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface2);
@@ -325,7 +332,12 @@ select.fieldControl {
 }
 
 .saveDock {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
   margin-top: 4px;
+  padding: 8px 0 2px;
+  background: var(--surface);
   display: flex;
   gap: 8px;
   align-items: stretch;
