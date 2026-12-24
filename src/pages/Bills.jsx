@@ -267,10 +267,10 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
     const expenseId = paidPeriodRecord ? paidPeriodRecord.expenseId : ''
 
     const confirmed = await confirmApp({
-      title: 'Undo paid status?',
-      message: `This will mark ${bill.name} unpaid for ${formatDisplayDate(period.dueDate)} and delete the corresponding expense from History.`,
-      confirmLabel: 'Undo paid & Delete Expense',
-      cancelLabel: 'Keep paid',
+      title: `Mark ${bill.name} unpaid?`,
+      message: `This marks the bill unpaid for ${formatDisplayDate(period.dueDate)} and removes its expense from History.`,
+      confirmLabel: 'Undo and delete expense',
+      cancelLabel: 'Cancel',
       tone: 'danger',
     })
     if (!confirmed) return
@@ -291,6 +291,17 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
     })
 
     notifyApp({ title: 'Bill unpaid', message: 'Bill status was undone and its transaction removed.', tone: 'success' })
+  }
+
+  async function handleDeleteBill(bill) {
+    if (!bill || bill.isVirtual) return
+    if (!(await confirmDeleteApp(bill.name))) return
+    try {
+      await fsDel(user.uid, 'bills', bill._id)
+      notifyApp({ title: 'Bill deleted', message: `${bill.name} was removed.`, tone: 'success' })
+    } catch {
+      notifyApp({ title: 'Delete failed', message: 'Could not delete this bill. Try again.', tone: 'error' })
+    }
   }
 
   useEffect(() => {
@@ -319,7 +330,7 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
         rightLabel={isPaid ? 'Undo' : 'Mark Paid'}
         rightIcon={isPaid ? '↺' : '✓'}
         rightTone={isPaid ? 'amber' : 'success'}
-        onSwipeLeft={!row.isVirtual ? async () => { if (await confirmDeleteApp(row.name)) await fsDel(user.uid, 'bills', row._id) } : null}
+        onSwipeLeft={!row.isVirtual ? () => handleDeleteBill(row) : null}
         leftLabel="Delete"
         leftIcon="✕"
         leftTone="danger"
@@ -381,7 +392,7 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
                 </button>
               )}
               {!row.isVirtual && (
-                <button type="button" className={bStyles.delBtn} onClick={async () => { if (await confirmDeleteApp(row.name)) await fsDel(user.uid, 'bills', row._id) }}>×</button>
+                <button type="button" className={bStyles.delBtn} onClick={() => handleDeleteBill(row)} aria-label={`Delete ${row.name}`} title="Delete bill">🗑</button>
               )}
             </div>
           </div>

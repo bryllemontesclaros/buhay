@@ -335,12 +335,12 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
     const linkedCount = [...(data.income || []), ...(data.expenses || [])]
       .filter(tx => tx.accountId === id).length
     const confirmed = await confirmApp({
-      title: linkedCount ? 'Delete account and unlink entries?' : 'Delete account?',
+      title: `Delete ${name}?`,
       message: linkedCount
-        ? `${name} is used by ${linkedCount} transaction${linkedCount === 1 ? '' : 's'}. Deleting it will keep those entries in history but remove their account link so they do not point to a missing account.`
-        : `Delete ${name}? This cannot be undone.`,
+        ? `This account is used by ${linkedCount} transaction${linkedCount === 1 ? '' : 's'}. Those entries stay in History, but they will no longer be linked to an account.`
+        : 'This cannot be undone.',
       confirmLabel: linkedCount ? 'Delete and unlink' : 'Delete',
-      cancelLabel: 'Keep account',
+      cancelLabel: 'Cancel',
       tone: 'danger',
     })
     if (!confirmed) return

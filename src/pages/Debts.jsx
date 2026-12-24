@@ -360,10 +360,10 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
 
   async function handleDel(id, name) {
     const confirmed = await confirmApp({
-      title: 'Delete debt details?',
-      message: `Are you sure you want to delete ${name}? This will remove it from net worth and payoff simulations permanently.`,
+      title: `Delete ${name}?`,
+      message: 'This removes it from your debts and net worth. This cannot be undone.',
       confirmLabel: 'Delete',
-      cancelLabel: 'Keep',
+      cancelLabel: 'Cancel',
       tone: 'danger',
     })
     if (!confirmed) return

@@ -412,8 +412,12 @@ export default function Savings({
                     })
                     return
                   }
-                  if (await confirmDeleteApp(goal.name)) {
+                  if (!(await confirmDeleteApp(goal.name))) return
+                  try {
                     await fsDel(user.uid, 'goals', goal._id)
+                    notifyApp({ title: 'Goal deleted', message: `${goal.name} was removed.`, tone: 'success' })
+                  } catch {
+                    notifyApp({ title: 'Delete failed', message: 'Could not delete this goal. Try again.', tone: 'error' })
                   }
                 }}
                 title="Delete goal"

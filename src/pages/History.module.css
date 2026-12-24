@@ -726,14 +726,19 @@
 }
 
 .btnDeleteModal {
-  background: color-mix(in srgb, var(--expense, #ef4444) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--expense, #ef4444) 30%, transparent);
+  background: var(--expense-dim, rgba(239, 68, 68, 0.12));
+  border: 1px solid var(--expense, #ef4444);
   color: var(--expense, #ef4444);
   border-radius: 10px;
-  padding: 9px 16px;
+  padding: 9px 14px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.btnDeleteModal:hover {
+  background: color-mix(in srgb, var(--expense, #ef4444) 22%, transparent);
 }
 
 .btnSaveModal {
