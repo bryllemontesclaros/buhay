@@ -1612,6 +1612,8 @@
     line-height: 1.1;
   }
   .monthBoard > .dayPanel {
+    position: relative;
+    top: auto;
     width: 100%;
     margin-top: 8px;
     border-radius: var(--radius-card, 16px);
@@ -2148,6 +2150,7 @@
   .monthLowestLabel,
   .monthNetLabel { font-size: 9px; }
   .monthBoard { flex-direction: column; gap: 14px; }
+  .monthBoard > .dayPanel { position: relative; top: auto; }
   .dayNames { gap: 2px; margin-bottom: 4px; }
   .dayName { padding: 3px 0; font-size: 9px; letter-spacing: 0.04em; }
   .grid { gap: 3px; }
