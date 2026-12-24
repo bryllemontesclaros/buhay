@@ -72,6 +72,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
   const selectedAccount = accounts.find(account => account._id === accountId) || null
   const isCreditCardAccount = selectedAccount?.type === 'Credit Card'
   const amountRef = useRef(null)
+  const advancedRef = useRef(null)
 
   useLayoutEffect(() => {
     amountRef.current?.focus()
@@ -432,7 +433,16 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
       </div>
 
       {/* 6. SECONDARY ATTRIBUTES (PROGRESSIVE DISCLOSURE) */}
-      <details className={styles.advancedBox}>
+      <details
+        ref={advancedRef}
+        className={styles.advancedBox}
+        onToggle={event => {
+          if (!event.currentTarget.open) return
+          requestAnimationFrame(() => {
+            advancedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          })
+        }}
+      >
         <summary className={styles.advancedSummary}>
           <span>Category &amp; extra details</span>
           <small>{cat || 'Auto-categorized'}</small>

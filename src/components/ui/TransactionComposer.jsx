@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import { useRef } from 'react'
 import calStyles from '../../pages/Calendar.module.css'
 import styles from '../../pages/Page.module.css'
 import Button from '../ui/Button'
@@ -39,6 +40,7 @@ export function TransactionComposer({
   handleSave,
   handleDelete
 }) {
+  const advancedRef = useRef(null)
   if (!showModal || typeof document === 'undefined') return null
 
   return createPortal(
@@ -133,7 +135,16 @@ export function TransactionComposer({
               )}
             </div>
 
-            <details className={calStyles.advancedBox}>
+            <details
+              ref={advancedRef}
+              className={calStyles.advancedBox}
+              onToggle={event => {
+                if (!event.currentTarget.open) return
+                requestAnimationFrame(() => {
+                  advancedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                })
+              }}
+            >
               <summary className={calStyles.advancedSummary}><span>More options</span><small>Category, recurrence</small></summary>
               <div className={calStyles.advancedGrid}>
                 <div className={styles.formGroup}>
