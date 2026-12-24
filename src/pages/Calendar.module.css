@@ -377,7 +377,7 @@
 }
 
 .calendarMain {
-  flex: 1;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -2147,7 +2147,7 @@
   .monthNetChip { justify-content: space-between; min-width: 0; padding-inline: 8px; font-size: 10px; }
   .monthLowestLabel,
   .monthNetLabel { font-size: 9px; }
-  .monthBoard { flex-direction: column; gap: 0; }
+  .monthBoard { flex-direction: column; gap: 14px; }
   .dayNames { gap: 2px; margin-bottom: 4px; }
   .dayName { padding: 3px 0; font-size: 9px; letter-spacing: 0.04em; }
   .grid { gap: 3px; }
