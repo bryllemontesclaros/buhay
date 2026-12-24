@@ -6,6 +6,7 @@ const DEFAULT_TOAST = {
   title: 'Heads up',
   message: '',
   tone: 'info',
+  duration: 4000,
 }
 
 const DEFAULT_CONFIRM = {
@@ -19,18 +20,50 @@ const DEFAULT_CONFIRM = {
 export default function AppFeedback() {
   const [toast, setToast] = useState(null)
   const [confirmState, setConfirmState] = useState(null)
-  const toastTimerRef = useRef(null)
+  const timerRef = useRef(null)
+  const startedAtRef = useRef(0)
+  const remainingRef = useRef(0)
   const confirmResolveRef = useRef(null)
 
-  function clearToastTimer() {
-    if (!toastTimerRef.current) return
-    window.clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = null
+  function clearTimer() {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
   }
 
   function dismissToast() {
-    clearToastTimer()
+    clearTimer()
+    remainingRef.current = 0
     setToast(null)
+  }
+
+  function scheduleDismiss(ms) {
+    clearTimer()
+    remainingRef.current = ms
+    startedAtRef.current = Date.now()
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      remainingRef.current = 0
+      setToast(null)
+    }, ms)
+  }
+
+  function pauseTimer() {
+    if (!timerRef.current) return
+    clearTimer()
+    const elapsed = Date.now() - startedAtRef.current
+    remainingRef.current = Math.max(remainingRef.current - elapsed, 0)
+  }
+
+  function resumeTimer() {
+    if (timerRef.current || remainingRef.current <= 0) return
+    startedAtRef.current = Date.now()
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      remainingRef.current = 0
+      setToast(null)
+    }, remainingRef.current)
   }
 
   function resolveConfirm(answer) {
@@ -44,12 +77,10 @@ export default function AppFeedback() {
 
     function handleNotify(event) {
       const detail = { ...DEFAULT_TOAST, ...(event.detail || {}) }
-      clearToastTimer()
+      clearTimer()
       setToast(detail)
-      toastTimerRef.current = window.setTimeout(() => {
-        setToast(null)
-        toastTimerRef.current = null
-      }, detail.duration || 3600)
+      const duration = detail.duration || (detail.action ? 6000 : 4000)
+      scheduleDismiss(duration)
     }
 
     function handleConfirm(event) {
@@ -63,7 +94,7 @@ export default function AppFeedback() {
 
     return () => {
       window.__buhayFeedbackReady = false
-      clearToastTimer()
+      clearTimer()
       confirmResolveRef.current?.(false)
       confirmResolveRef.current = null
       window.removeEventListener('buhay:notify', handleNotify)
@@ -82,16 +113,62 @@ export default function AppFeedback() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [confirmState, toast])
 
+  const actions = Array.isArray(toast?.action)
+    ? toast.action
+    : (toast?.action ? [toast.action] : [])
+
+  async function handleAction(action) {
+    try {
+      await action?.onClick?.()
+    } finally {
+      dismissToast()
+    }
+  }
+
+  const liveText = toast
+    ? [toast.title, toast.message].filter(Boolean).join('. ')
+    : ''
+
   const content = (
     <>
+      <div className={styles.srOnly} role="status" aria-live="polite" aria-atomic="true">
+        {liveText}
+      </div>
+
       {toast && (
         <div className={styles.toastWrap}>
-          <div className={`${styles.toast} ${styles[`tone${capitalizeTone(toast.tone)}`] || ''}`} role="status" aria-live="polite">
+          <div
+            className={`${styles.toast} ${styles[`tone${capitalizeTone(toast.tone)}`] || ''}`}
+            role="status"
+            onMouseEnter={pauseTimer}
+            onMouseLeave={resumeTimer}
+            onFocusCapture={pauseTimer}
+            onBlurCapture={resumeTimer}
+          >
             <div className={styles.toastCopy}>
               {toast.title && <div className={styles.toastTitle}>{toast.title}</div>}
               {toast.message && <div className={styles.toastMessage}>{toast.message}</div>}
             </div>
-            <button type="button" className={styles.toastClose} onClick={dismissToast} aria-label="Dismiss message">
+            {actions.length > 0 && (
+              <div className={styles.toastActions}>
+                {actions.map((action, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    className={styles.toastAction}
+                    onClick={() => handleAction(action)}
+                  >
+                    {action.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              className={styles.toastClose}
+              onClick={dismissToast}
+              aria-label="Dismiss message"
+            >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <line x1="18" y1="6" x2="6" y2="18"/>
                 <line x1="6" y1="6" x2="18" y2="18"/>

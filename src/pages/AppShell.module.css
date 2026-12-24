@@ -329,6 +329,33 @@
   margin-top: 1rem;
 }
 
+.navGroup {
+  margin-bottom: 4px;
+}
+
+.navSectionToggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: var(--type-overline);
+  color: var(--text3);
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  padding: 0 0.6rem;
+  margin-top: 1rem;
+  margin-bottom: 8px;
+}
+
+.navSectionChevron {
+  font-size: 10px;
+  line-height: 1;
+}
+
 .navItem {
   position: relative;
   display: flex;
@@ -1484,7 +1511,7 @@
 }
 
 /* MOBILE */
-@media (max-width: 860px) {
+@media (max-width: 760px) {
   .shell {
     position: fixed;
     inset: 0;
@@ -1987,11 +2014,11 @@
 }
 
 /* Mobile neo: avoid double strokes + odd arcs caused by desktop neo rules (higher specificity). */
-@media (max-width: 860px) {
+@media (max-width: 760px) {
   
   }
 
-@media (max-width: 860px) and (max-height: 760px) {
+@media (max-width: 760px) and (max-height: 760px) {
   .quickAddLayer {
     padding: 6px 0 0;
   }
@@ -2129,7 +2156,7 @@
   line-height: 1.2;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 760px) {
   .todayStrip {
     display: flex;
     overflow-x: auto;
@@ -2644,7 +2671,7 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 760px) {
   .shellBuhay.shell { background: var(--bg); }
   .shellBuhay .mainWrap { background: var(--surface2); }
   .shellBuhay .topBar {

@@ -340,6 +340,7 @@ export default function AppShell({ user }) {
   const [buhayActionRequest, setBuhayActionRequest] = useState(null)
 
   const [mobileNavMenuOpen, setMobileNavMenuOpen] = useState(false)
+  const [collapsedSections, setCollapsedSections] = useState({ 'Insights & tools': true })
   const [workspaceDropdownOpen, setWorkspaceDropdownOpen] = useState(false)
   const [calendarQuickAddDate, setCalendarQuickAddDate] = useState('')
   const [emailVerified, setEmailVerified] = useState(() => Boolean(auth.currentUser?.emailVerified || user?.emailVerified))
@@ -789,8 +790,8 @@ export default function AppShell({ user }) {
     { id: 'budget', label: 'Budgets', iconKey: 'budget', section: 'Planning' },
     { id: 'savings', label: 'Savings goals', iconKey: 'savings', section: 'Planning' },
     { id: 'debts', label: 'Debt & cards', iconKey: 'debts', section: 'Planning' },
-    { id: 'crypto', label: 'Crypto portfolio', iconKey: 'portfolio', section: 'Optional' },
-    { id: 'breakdown', label: 'Insights', iconKey: 'breakdown', section: 'Optional' },
+    { id: 'crypto', label: 'Crypto portfolio', iconKey: 'portfolio', section: 'Insights & tools' },
+    { id: 'breakdown', label: 'Insights', iconKey: 'breakdown', section: 'Insights & tools' },
   ]
 
   const financePages = {
@@ -814,7 +815,19 @@ export default function AppShell({ user }) {
   const isCalendarPage = page === 'calendar'
   const pageBoundaryKey = `${page}:main`
 
-  const currentSidebarNav = nav
+  const currentSidebarNav = [...nav, ...buhayMoreNav]
+
+  const sidebarGroups = []
+  currentSidebarNav.forEach(item => {
+    const last = sidebarGroups[sidebarGroups.length - 1]
+    if (item.section && (!last || last.section !== item.section)) {
+      sidebarGroups.push({ section: item.section, items: [item] })
+    } else if (last) {
+      last.items.push(item)
+    } else {
+      sidebarGroups.push({ section: item.section || null, items: [item] })
+    }
+  })
   const currentNavItem = [...nav, ...buhayMoreNav].find(item => item.id === visiblePageKey) || nav[0]
   const activeWorkspaceLabel = activeSpaceConfig.label
   const financeBottomNav = [
@@ -827,7 +840,7 @@ export default function AppShell({ user }) {
   const financeMoreNav = buhayMoreNav.map(item => ({ ...item, space: 'buhay' }))
   const mobileMoreNav = [
     ...financeMoreNav,
-    { id: 'settings', label: 'Settings', iconKey: 'settings', section: 'System', space: 'system' }
+    { id: 'settings', label: 'Settings', iconKey: 'settings', section: 'Settings', space: 'system' }
   ]
   const mobileMoreTitle = 'More'
   const mobileMoreMeta = 'Open planning tools, optional insights, and settings here.'
@@ -1113,23 +1126,56 @@ export default function AppShell({ user }) {
           </div>
         )}
         <nav className={styles.sidebarNav} aria-label="Finance navigation">
-          {currentSidebarNav.map(n => (
-            <div key={n.id}>
-              {n.section && <div className={styles.navSection}>{n.section}</div>}
-              <button
-                type="button"
-                id={`${activeSpace}-nav-${n.id}`}
-                className={`${styles.navItem} ${page === n.id ? styles.active : ''}`}
-                onClick={() => {
-                  navigateToFinancePage(n.id)
-                }}
-                aria-current={page === n.id ? 'page' : undefined}
-                aria-label={`Open ${n.label}`}
-              >
-                <span className={styles.icon} aria-hidden="true">{NAV_ICONS[n.iconKey]}</span> {n.label}
-              </button>
-            </div>
-          ))}
+          {sidebarGroups.map(group => {
+            const isCollapsed = group.section ? !!collapsedSections[group.section] : false
+            return (
+              <div key={group.section || 'group'} className={styles.navGroup}>
+                {group.section && (
+                  <button
+                    type="button"
+                    className={styles.navSectionToggle}
+                    onClick={() => setCollapsedSections(prev => ({ ...prev, [group.section]: !prev[group.section] }))}
+                    aria-expanded={!isCollapsed}
+                    aria-controls={`nav-group-${group.section}`}
+                  >
+                    <span>{group.section}</span>
+                    <span className={styles.navSectionChevron} aria-hidden="true">{isCollapsed ? '▸' : '▾'}</span>
+                  </button>
+                )}
+                {!isCollapsed && (
+                  <div id={group.section ? `nav-group-${group.section}` : undefined}>
+                    {group.items.map(n => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        id={`${activeSpace}-nav-${n.id}`}
+                        className={`${styles.navItem} ${(
+                          n.id === 'crypto'
+                            ? page === 'accounts' && routeSubTab === 'crypto'
+                            : n.id === 'accounts'
+                              ? page === 'accounts' && routeSubTab !== 'crypto'
+                              : page === n.id
+                        ) ? styles.active : ''}`}
+                        onClick={() => {
+                          navigateToFinancePage(n.id)
+                        }}
+                        aria-current={(
+                          n.id === 'crypto'
+                            ? page === 'accounts' && routeSubTab === 'crypto'
+                            : n.id === 'accounts'
+                              ? page === 'accounts' && routeSubTab !== 'crypto'
+                              : page === n.id
+                        ) ? 'page' : undefined}
+                        aria-label={`Open ${n.label}`}
+                      >
+                        <span className={styles.icon} aria-hidden="true">{NAV_ICONS[n.iconKey]}</span> {n.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </nav>
         <div className={styles.sidebarBottom}>
           <div className={styles.sidebarBottomLabel}>Signed in</div>

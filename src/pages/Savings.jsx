@@ -414,8 +414,20 @@ export default function Savings({
                   }
                   if (!(await confirmDeleteApp(goal.name))) return
                   try {
+                    const originalGoal = (data.goals || []).find(item => item._id === goal._id)
                     await fsDel(user.uid, 'goals', goal._id)
-                    notifyApp({ title: 'Goal deleted', message: `${goal.name} was removed.`, tone: 'success' })
+                    notifyApp({
+                      title: `"${goal.name}" deleted`,
+                      tone: 'neutral',
+                      action: {
+                        label: 'Undo',
+                        onClick: async () => {
+                          if (!originalGoal) return
+                          const { _id, createdAt, ...rest } = originalGoal
+                          await fsAdd(user.uid, 'goals', rest)
+                        },
+                      },
+                    })
                   } catch {
                     notifyApp({ title: 'Delete failed', message: 'Could not delete this goal. Try again.', tone: 'error' })
                   }
