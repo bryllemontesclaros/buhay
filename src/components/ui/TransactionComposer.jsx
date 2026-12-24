@@ -142,10 +142,11 @@ export function TransactionComposer({
                 if (!event.currentTarget.open) return
                 requestAnimationFrame(() => {
                   advancedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  advancedRef.current?.querySelector('select, input, textarea, button')?.focus()
                 })
               }}
             >
-              <summary className={calStyles.advancedSummary}><span>More options</span><small>Category, recurrence</small></summary>
+              <summary className={calStyles.advancedSummary}><span>More options</span><small>{form.cat || 'Category'}{form.recur ? ` · ${form.recur}` : ''}</small></summary>
               <div className={calStyles.advancedGrid}>
                 <div className={styles.formGroup}>
                   <label>Category</label>

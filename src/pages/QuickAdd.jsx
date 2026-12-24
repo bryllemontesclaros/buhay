@@ -440,12 +440,13 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
           if (!event.currentTarget.open) return
           requestAnimationFrame(() => {
             advancedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            advancedRef.current?.querySelector('select, input, textarea, button')?.focus()
           })
         }}
       >
         <summary className={styles.advancedSummary}>
           <span>Category &amp; extra details</span>
-          <small>{cat || 'Auto-categorized'}</small>
+          <small>{cat || 'Auto-categorized'}{recur ? ` · ${recur}` : ''}{paymentStatus === 'unpaid' ? ' · Unpaid' : ''}</small>
         </summary>
         <div className={styles.advancedGrid}>
           <label className={styles.metaField}>
