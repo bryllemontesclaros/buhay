@@ -1876,28 +1876,26 @@
     display: block;
     position: fixed;
     inset: 0;
-    background: var(--glass-3);
-
+    background: rgba(0, 0, 0, 0.32);
     border: none;
     z-index: 98;
-
     animation: buhayBackdropIn var(--motion-duration) var(--motion-ease-out) both;
   }
   .mobileNavSheet {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 0;
     position: fixed;
-    left: 12px;
-    right: 12px;
-    bottom: calc(84px + env(safe-area-inset-bottom));
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: 82dvh;
     z-index: 101;
-    padding: 10px 14px 14px;
-    border-radius: var(--radius-lg, 24px);
-    border: 1px solid var(--glass-border);
+    padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+    border: none;
+    border-top: 1px solid var(--glass-border);
     background: var(--surface);
-    /* box-shadow flattened */
-
     animation: buhaySheetUp var(--motion-duration-slow) var(--motion-ease-out) both;
   }
   .mobileNavSheetHandle {
@@ -1906,12 +1904,14 @@
     border-radius: 999px;
     background: var(--border2);
     align-self: center;
+    margin-bottom: 8px;
   }
   .mobileNavSheetHeader {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
+    padding-bottom: 8px;
   }
   .mobileNavSheetTitle {
     font-size: var(--type-title-sm);
@@ -1919,63 +1919,75 @@
     letter-spacing: -0.02em;
     color: var(--text);
   }
-  .mobileNavSheetMeta {
-    margin-top: 2px;
-    font-size: var(--type-support);
-    line-height: 1.45;
-    color: var(--text3);
-  }
   .mobileNavSheetClose {
-    width: 36px;
-    height: 36px;
-    border-radius: 14px;
-    border: 1px solid var(--glass-border);
-    background: color-mix(in srgb, var(--glass-1) 82%, var(--surface2) 18%);
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    border: none;
+    background: var(--surface2);
     color: var(--text2);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: var(--type-title-sm);
+    font-size: 16px;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mobileNavSheetBody {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-top: 4px;
+  }
+  .mobileNavGroup {
+    padding: 6px 0 10px;
+  }
+  .mobileNavGroup + .mobileNavGroup {
+    border-top: 1px solid var(--glass-border);
+    padding-top: 10px;
+  }
+  .mobileNavGroupTitle {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text3);
+    padding: 2px 2px 6px;
   }
   .mobileNavList {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 2px;
   }
   .mobileNavLink {
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 58px;
-    padding: 10px 14px;
-    border-radius: var(--radius-card, 16px);
-    border: 1px solid var(--glass-border);
-    background: var(--surface);
+    min-height: 52px;
+    padding: 8px 8px;
+    border-radius: 12px;
+    border: none;
+    background: transparent;
     color: var(--text);
     font-family: var(--font-body);
     text-align: left;
     width: 100%;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
     transition:
-      transform var(--motion-duration-fast) var(--motion-ease-out),
-      border-color var(--motion-duration) var(--motion-ease-standard),
-      background var(--motion-duration) var(--motion-ease-standard),
-      box-shadow var(--motion-duration) var(--motion-ease-standard);
+      background var(--motion-duration-fast) var(--motion-ease-standard),
+      color var(--motion-duration-fast) var(--motion-ease-standard);
   }
   .mobileNavLink:active {
-    transform: scale(0.99);
+    background: var(--surface2);
   }
   .mobileNavLinkActive {
-    border-color: color-mix(in srgb, var(--accent) 42%, var(--glass-border));
-    background: var(--surface);
-    /* box-shadow flattened */
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
   }
   .mobileNavLinkIcon {
     width: 36px;
     height: 36px;
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--glass-1) 82%, var(--surface3) 18%);
+    border-radius: 10px;
+    background: var(--surface2);
     color: var(--text2);
     display: inline-flex;
     align-items: center;
@@ -1985,18 +1997,13 @@
   .mobileNavLinkCopy {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0;
     min-width: 0;
     flex: 1;
   }
   .mobileNavLinkLabel {
     font-size: 15px;
-    font-weight: 700;
-  }
-  .mobileNavLinkMeta {
-    font-size: 11px;
-    color: var(--text3);
-    letter-spacing: 0;
+    font-weight: 600;
   }
   .mobileNavLinkChevron {
     font-size: 18px;
@@ -2005,8 +2012,12 @@
     flex-shrink: 0;
   }
   .mobileNavLinkActive .mobileNavLinkIcon {
-    background: color-mix(in srgb, var(--accent) 16%, var(--glass-1));
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface2));
     color: var(--accent);
+  }
+  .mobileNavLinkActive .mobileNavLinkLabel {
+    color: var(--accent);
+    font-weight: 700;
   }
   .mobileNavLinkActive .mobileNavLinkChevron {
     color: var(--accent);
