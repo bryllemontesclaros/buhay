@@ -559,6 +559,11 @@
   margin-top: 2px;
 }
 
+.syncNoticeCopy {
+  flex: 1;
+  min-width: 0;
+}
+
 .primaryButton {
   padding: 7px 14px;
   font-size: 12px;
@@ -915,7 +920,7 @@
 }
 
 .diffPositive {
-  color: var(--income, #10b981);
+  color: var(--income-ink, #10b981);
   font-family: var(--font-mono);
   font-weight: 700;
 }

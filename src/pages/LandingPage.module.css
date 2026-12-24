@@ -55,6 +55,7 @@
 .startButton {
   min-height: 44px;
   padding: 0 18px;
+  white-space: nowrap;
   border-radius: 8px;
   font: 600 14px var(--font-body);
   cursor: pointer;
@@ -192,7 +193,7 @@
 .calendarDay small { max-width: 100%; color: var(--text2); font: 500 10px var(--font-mono); white-space: nowrap; }
 .calendarDaySelected { border-color: var(--accent); background: #eef3e6; box-shadow: inset 0 0 0 1px var(--accent); }
 .calendarDay i { position: absolute; top: 8px; right: 8px; width: 6px; height: 6px; border-radius: 50%; }
-.dayIncome { background: var(--income); }
+.dayIncome { background: var(--income-ink); }
 .dayExpense { background: var(--expense); }
 
 .previewSchedule {
@@ -211,7 +212,7 @@
 .eventName { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .income,
 .expense { flex: 0 0 auto; font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
-.income { color: var(--income); }
+.income { color: var(--income-ink); }
 .expense { color: var(--expense); }
 
 /* Capabilities: a ruled row, not a card wall */

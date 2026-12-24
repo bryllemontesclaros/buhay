@@ -132,7 +132,7 @@
 
 .trendUp {
   background: var(--income-dim, rgba(48, 209, 88, 0.16));
-  color: var(--income, #30d158);
+  color: var(--income-ink, #30d158);
 }
 
 .trendDown {

@@ -18,12 +18,12 @@ const CAT_COLORS = {
   'Education': 'var(--blue)',
   Bills: 'var(--amber)',
   Other: 'var(--text3)',
-  Salary: 'var(--income)',
+  Salary: 'var(--income-ink)',
   Freelance: 'var(--blue)',
   Business: 'var(--purple)',
   Investment: 'var(--teal)',
-  '13th Month': 'var(--income)',
-  Bonus: 'var(--income)',
+  '13th Month': 'var(--income-ink)',
+  Bonus: 'var(--income-ink)',
 }
 
 const CAT_ICONS = {
@@ -440,7 +440,7 @@ export default function Breakdown({ data, profile = {}, symbol, privacyMode = fa
             className={`${bStyles.radarMetricPill} ${bStyles.metricPillBtn}`}
             onClick={() => setDetailsMode('income')}
           >
-            <span className={bStyles.metricDot} style={{ background: 'var(--income)' }} />
+            <span className={bStyles.metricDot} style={{ background: 'var(--income-ink)' }} />
             <span className={bStyles.metricLabel}>Income:</span>
             <span className={`${bStyles.metricVal} ${bStyles.valPositive}`}>+{money(incomeTotal)}</span>
           </button>
@@ -457,7 +457,7 @@ export default function Breakdown({ data, profile = {}, symbol, privacyMode = fa
 
           {incomeTotal > 0 && (
             <div className={bStyles.radarMetricPill}>
-              <span className={bStyles.metricDot} style={{ background: savingsRate >= 20 ? 'var(--income)' : 'var(--amber)' }} />
+              <span className={bStyles.metricDot} style={{ background: savingsRate >= 20 ? 'var(--income-ink)' : 'var(--amber)' }} />
               <span className={bStyles.metricLabel}>Savings Rate:</span>
               <span className={bStyles.metricVal}>{savingsRate}%</span>
             </div>
@@ -605,7 +605,7 @@ export default function Breakdown({ data, profile = {}, symbol, privacyMode = fa
           </div>
           <div className={bStyles.trendLegend}>
             <span className={bStyles.trendLegendItem}>
-              <span className={bStyles.trendDot} style={{ background: 'var(--income)' }} /> Income
+              <span className={bStyles.trendDot} style={{ background: 'var(--income-ink)' }} /> Income
             </span>
             <span className={bStyles.trendLegendItem}>
               <span className={bStyles.trendDot} style={{ background: 'var(--red)' }} /> Expenses
@@ -684,5 +684,5 @@ export default function Breakdown({ data, profile = {}, symbol, privacyMode = fa
     </div>
   )
 
-  return hideHeader ? mainContent : <div className={`${styles.page} ${bStyles.breakdownPage}`}>{mainContent}</div>
+  return hideHeader ? mainContent : <div className={styles.page}>{mainContent}</div>
 }

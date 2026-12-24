@@ -22,7 +22,7 @@
 }
 
 .toneSuccess {
-  background: color-mix(in srgb, var(--income, #10b981) 90%, var(--surface));
+  background: color-mix(in srgb, var(--income-ink, #10b981) 90%, var(--surface));
   color: #051a10;
 }
 

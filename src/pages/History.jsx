@@ -295,7 +295,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
     }
   }
 
-  const typeColor = { income: 'var(--income)', expense: 'var(--expense, #ef4444)', transfer: 'var(--blue, #3b82f6)' }
+  const typeColor = { income: 'var(--income-ink)', expense: 'var(--expense, #ef4444)', transfer: 'var(--blue, #3b82f6)' }
   const typeBg = { income: 'var(--income-dim)', expense: 'var(--expense-dim)', transfer: 'var(--border)' }
   const typeSign = { income: '+', expense: '−', transfer: '' }
   const editCats = editTx ? getTransactionCategories(editTx.type) : []
@@ -494,7 +494,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                 <span
                   className={hStyles.dateSummary}
                   style={{
-                    color: dayNet > 0 ? 'var(--income)' : dayNet < 0 ? 'var(--expense, #ef4444)' : 'var(--text3)',
+                    color: dayNet > 0 ? 'var(--income-ink)' : dayNet < 0 ? 'var(--expense, #ef4444)' : 'var(--text3)',
                   }}
                 >
                   {displayValue(

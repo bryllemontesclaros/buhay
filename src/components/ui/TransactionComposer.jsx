@@ -86,7 +86,7 @@ export function TransactionComposer({
                 value={form.amount}
                 disabled={formSaving}
                 onChange={event => set('amount', normalizeAmountInput(event.target.value))}
-                style={{ color: isIncome ? 'var(--income)' : 'var(--red)' }}
+                style={{ color: isIncome ? 'var(--income-ink)' : 'var(--red)' }}
                 aria-label={`${isIncome ? 'Income' : 'Expense'} amount`}
                 autoFocus
               />

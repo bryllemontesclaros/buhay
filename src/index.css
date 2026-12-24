@@ -66,7 +66,7 @@
   --accent-dim: rgba(138, 199, 170, 0.12);
   --accent-glow: rgba(138, 199, 170, 0.18);
   --income: #74c69a;
-  --income-ink: #74c69a;
+  --income-ink: #a8e6c1;
   --income-dim: rgba(116, 198, 154, 0.14);
   --income-glow: rgba(116, 198, 154, 0.2);
   --expense: #f2907e;
@@ -115,12 +115,12 @@
 
   /* Small, architectural corners */
   --radius: 8px;
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-  --radius-card: 10px;
-  --radius-panel: 12px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-card: 16px;
+  --radius-panel: 20px;
   --control-h-sm: 36px;
   --control-h: 44px;
   --control-h-lg: 52px;
@@ -255,7 +255,7 @@
   --accent-dim: rgba(23, 92, 67, 0.08);
   --accent-glow: rgba(23, 92, 67, 0.14);
   --income: #1c6b4c;
-  --income-ink: #1c6b4c;
+  --income-ink: #14533b;
   --income-dim: rgba(28, 107, 76, 0.1);
   --income-glow: rgba(28, 107, 76, 0.16);
   --expense: #a63a2a;
@@ -538,7 +538,7 @@ input, select, textarea {
   [class*="btn"], [class*="Btn"],
   [class*="button"], [class*="Button"],
   [class*="action"], [class*="Action"] {
-    min-height: var(--control-h, 44px);
+    min-height: var(--control-h, 44px) !important;
   }
 
   button[class*="iconOnly"], button[class*="circleBtn"],

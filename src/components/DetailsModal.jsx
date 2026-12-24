@@ -126,7 +126,7 @@ export default function DetailsModal({
                                   <span
                                     className={styles.dayNet}
                                     style={{
-                                      color: dayNet > 0 ? 'var(--income, #10b981)' : dayNet < 0 ? 'var(--expense, #ef4444)' : 'var(--text3)'
+                                      color: dayNet > 0 ? 'var(--income-ink, #10b981)' : dayNet < 0 ? 'var(--expense, #ef4444)' : 'var(--text3)'
                                     }}
                                   >
                                     {displayValue(

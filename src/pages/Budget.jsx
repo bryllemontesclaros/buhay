@@ -202,7 +202,7 @@ export default function Budget({ user, data, profile = {}, symbol, privacyMode =
 
           {totalRemaining > 0 && isCurrentMonth && (
             <div className={`${bStyles.radarMetricPill} ${bStyles.pillPositive}`}>
-              <span className={bStyles.metricDot} style={{ background: 'var(--income)' }} />
+              <span className={bStyles.metricDot} style={{ background: 'var(--income-ink)' }} />
               <span className={bStyles.metricLabel}>Safe Daily Spend:</span>
               <span className={bStyles.metricVal}>{money(safeDailySpend)}/day</span>
             </div>
@@ -210,7 +210,7 @@ export default function Budget({ user, data, profile = {}, symbol, privacyMode =
 
           {totalBudget > 0 && (
             <div className={bStyles.radarMetricPill}>
-              <span className={bStyles.metricDot} style={{ background: isOverBudget ? 'var(--red)' : usagePct > monthElapsedPct ? 'var(--amber)' : 'var(--income)' }} />
+              <span className={bStyles.metricDot} style={{ background: isOverBudget ? 'var(--red)' : usagePct > monthElapsedPct ? 'var(--amber)' : 'var(--income-ink)' }} />
               <span className={bStyles.metricLabel}>Pacing:</span>
               <span className={bStyles.metricVal}>
                 {isOverBudget ? 'Over Budget' : usagePct > monthElapsedPct ? 'Fast Burn' : 'On Track ✓'}
@@ -399,5 +399,5 @@ export default function Budget({ user, data, profile = {}, symbol, privacyMode =
     </div>
   )
 
-  return hideHeader ? mainContent : <div className={`${styles.page} ${bStyles.budgetPage}`}>{mainContent}</div>
+  return hideHeader ? mainContent : <div className={styles.page}>{mainContent}</div>
 }

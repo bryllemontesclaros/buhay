@@ -1646,8 +1646,7 @@
 .overviewStat,
 .restoreLoadedCard,
 .goalComposer,
-.donateCard,
-.goalItemCard {
+.donateCard {
   border-color: var(--border);
   border-radius: 12px;
   background: var(--surface2);

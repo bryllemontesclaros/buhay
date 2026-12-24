@@ -320,7 +320,7 @@
 }
 
 .monthNetPositive {
-  color: var(--income);
+  color: var(--income-ink);
   font-family: var(--font-mono);
   font-weight: 700;
 }
@@ -504,6 +504,15 @@
   width: 100%;
 }
 
+.manualBalancePin {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent, #f59e0b);
+  margin-left: 2px;
+  flex: 0 0 auto;
+}
+
 .activityDots {
   display: flex;
   align-items: center;
@@ -522,8 +531,8 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--income);
-  box-shadow: 0 0 5px var(--income);
+  background: var(--income-ink);
+  box-shadow: 0 0 5px var(--income-ink);
 }
 
 .activityDotExp {
@@ -1182,7 +1191,7 @@
 .logBtn:disabled,
 .recurBtn:disabled { opacity: 0.55; cursor: not-allowed; }
 .editBtn:hover { color: var(--accent); background: color-mix(in srgb, var(--glass-1) 80%, transparent); }
-.statusBtnPaid { color: var(--income); background: color-mix(in srgb, var(--income) 12%, transparent); }
+.statusBtnPaid { color: var(--income-ink); background: color-mix(in srgb, var(--income-ink) 12%, transparent); }
 .statusBtnUnpaid { color: var(--amber); background: color-mix(in srgb, var(--amber-dim) 72%, transparent); }
 .delBtnSm { background: transparent; border: none; color: var(--text3); cursor: pointer; font-size: var(--type-caption); font-weight: 500; padding: 0 10px; border-radius: 8px; min-height: 28px; transition: color 0.15s ease, background 0.15s ease; }
 .delBtnSm:hover { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
@@ -1190,11 +1199,11 @@
 .statusBtn:disabled,
 .delBtnSm:disabled { opacity: 0.55; cursor: not-allowed; }
 .statusBadge { border-radius: var(--radius-sm); padding: 2px 6px; font-size: var(--type-overline); font-weight: 600; border: none; }
-.statusPaid { color: var(--income); background: color-mix(in srgb, var(--income) 14%, transparent); }
+.statusPaid { color: var(--income-ink); background: color-mix(in srgb, var(--income-ink) 14%, transparent); }
 .statusUnpaid { color: var(--amber); background: color-mix(in srgb, var(--amber) 16%, transparent); }
 .impactBadge { border-radius: var(--radius-sm); padding: 2px 6px; font-size: var(--type-overline); font-weight: 600; border: none; }
 .impactLinked { color: var(--blue); background: color-mix(in srgb, var(--blue) 8%, transparent); }
-.impactOn { color: var(--income); background: color-mix(in srgb, var(--income) 12%, transparent); }
+.impactOn { color: var(--income-ink); background: color-mix(in srgb, var(--income-ink) 12%, transparent); }
 .impactDue { color: var(--amber); background: color-mix(in srgb, var(--amber) 10%, transparent); }
 .impactFuture { color: var(--purple); background: color-mix(in srgb, var(--purple) 8%, transparent); }
 .impactOff { color: var(--text3); background: color-mix(in srgb, var(--surface2) 42%, transparent); }
@@ -1316,7 +1325,7 @@
 .typeToggle { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 1.25rem; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); }
 .typeBtn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 8px; border: 1px solid transparent; border-radius: calc(var(--radius) - 2px); background: transparent; color: var(--text2); font-size: var(--type-body-sm); font-weight: 600; cursor: pointer; font-family: var(--font-body); transition: all 0.15s; min-height: 40px; }
 .typeBtn:hover { color: var(--text); }
-.typeBtnIncome { border-color: var(--accent) !important; background: var(--income-dim) !important; color: var(--income) !important; font-weight: 700; }
+.typeBtnIncome { border-color: var(--accent) !important; background: var(--income-dim) !important; color: var(--income-ink) !important; font-weight: 700; }
 .typeBtnExpense { border-color: var(--red) !important; background: var(--red-dim) !important; color: var(--red) !important; font-weight: 700; }
 .amountField {
   display: flex;
@@ -2165,7 +2174,7 @@
   }
   .dateNum { width: 20px; height: 20px; font-size: 11px; }
   .todayDateBadge { width: 20px; height: 20px; }
-  .cellBalance { font-size: 8px; line-height: 1.1; overflow: visible; text-overflow: clip; }
+  .cellBalance { font-size: 9px; line-height: 1.1; overflow: visible; text-overflow: clip; }
   .daySheetOverlay { align-items: flex-end; justify-content: center; padding: 0; background: rgba(16, 34, 26, 0.42); }
   .daySheet {
     width: 100%;
@@ -2194,7 +2203,7 @@
   .page { padding-inline: 9px !important; }
   .calendarCard { padding-inline: 0; }
   .cell { min-height: 60px; padding-inline: 3px; }
-  .cellBalance { justify-content: center; font-size: 8px; overflow: visible; text-overflow: clip; }
+  .cellBalance { justify-content: center; font-size: 9px; overflow: visible; text-overflow: clip; }
   .balanceCurrency { display: none; }
   .activityDots { justify-content: center; }
   .cellTop { justify-content: center; }
@@ -2748,7 +2757,7 @@
 }
 
 .balancePositive {
-  color: var(--income, #34c759);
+  color: var(--income-ink, #34c759);
 }
 
 .balanceWarning {
@@ -2789,7 +2798,7 @@
 }
 
 .itemCardIncome {
-  border-left: 3px solid var(--income, #34c759);
+  border-left: 3px solid var(--income-ink, #34c759);
 }
 
 .itemCardMain {
@@ -2845,13 +2854,13 @@
 }
 
 .badgePaid {
-  background: color-mix(in srgb, var(--income, #34c759) 14%, transparent);
-  color: var(--income, #34c759);
+  background: color-mix(in srgb, var(--income-ink, #34c759) 14%, transparent);
+  color: var(--income-ink, #34c759);
 }
 
 .badgeIncome {
-  background: color-mix(in srgb, var(--income, #34c759) 14%, transparent);
-  color: var(--income, #34c759);
+  background: color-mix(in srgb, var(--income-ink, #34c759) 14%, transparent);
+  color: var(--income-ink, #34c759);
 }
 
 .badgeDue {
@@ -2888,7 +2897,7 @@
 }
 
 .amountIncome {
-  color: var(--income, #34c759);
+  color: var(--income-ink, #34c759);
 }
 
 .amountExpense {

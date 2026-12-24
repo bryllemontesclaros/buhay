@@ -199,7 +199,7 @@
 }
 
 .summaryValuePositive {
-  color: var(--income);
+  color: var(--income-ink);
 }
 
 .summaryValueNegative {

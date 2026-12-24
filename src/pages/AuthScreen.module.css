@@ -207,8 +207,8 @@
 
 .successMsg {
   background: var(--income-dim);
-  border-color: color-mix(in srgb, var(--income) 34%, transparent);
-  color: var(--income);
+  border-color: color-mix(in srgb, var(--income-ink) 34%, transparent);
+  color: var(--income-ink);
 }
 
 .field { margin-bottom: 14px; }

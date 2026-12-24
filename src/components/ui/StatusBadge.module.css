@@ -31,7 +31,7 @@
 
 .paid {
   background: var(--income-dim);
-  color: var(--income);
+  color: var(--income-ink);
 }
 
 .unpaid {

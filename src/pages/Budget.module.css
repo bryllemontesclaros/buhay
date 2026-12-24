@@ -61,7 +61,7 @@
 }
 
 .valPositive {
-  color: var(--income);
+  color: var(--income-ink);
 }
 
 .valNegative {
@@ -233,12 +233,12 @@
 }
 
 .pillPositive {
-  background: color-mix(in srgb, var(--income) 10%, var(--surface2));
-  border-color: color-mix(in srgb, var(--income) 30%, transparent);
+  background: color-mix(in srgb, var(--income-ink) 10%, var(--surface2));
+  border-color: color-mix(in srgb, var(--income-ink) 30%, transparent);
 }
 
 .pillPositive .metricVal {
-  color: var(--income);
+  color: var(--income-ink);
 }
 
 .metricDot {
