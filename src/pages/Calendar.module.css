@@ -2149,7 +2149,10 @@
   .monthNetChip { justify-content: space-between; min-width: 0; padding-inline: 8px; font-size: 10px; }
   .monthLowestLabel,
   .monthNetLabel { font-size: 9px; }
-  .monthBoard { flex-direction: column; gap: 14px; }
+  .page { flex: none !important; }
+  .calendarCard { flex: 0 0 auto; }
+  .monthBoard { flex-direction: column; gap: 14px; flex: 0 0 auto; }
+  .calendarMain { flex: 0 0 auto; }
   .monthBoard > .dayPanel { position: relative; top: auto; }
   .dayNames { gap: 2px; margin-bottom: 4px; }
   .dayName { padding: 3px 0; font-size: 9px; letter-spacing: 0.04em; }
