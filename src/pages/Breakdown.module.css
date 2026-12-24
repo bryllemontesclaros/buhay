@@ -50,7 +50,7 @@
 }
 
 .valPositive {
-  color: var(--income);
+  color: var(--income-ink);
 }
 
 .valNegative {
@@ -503,7 +503,7 @@
 .trendBarIncome {
   width: 12px;
   border-radius: 4px 4px 0 0;
-  background: var(--income);
+  background: var(--income-ink);
   transition: height 0.4s ease;
   min-height: 4px;
 }
@@ -532,8 +532,8 @@
 }
 
 .trendNetPos {
-  color: var(--income);
-  background: color-mix(in srgb, var(--income) 10%, transparent);
+  color: var(--income-ink);
+  background: color-mix(in srgb, var(--income-ink) 10%, transparent);
 }
 
 .trendNetNeg {

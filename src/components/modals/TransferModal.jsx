@@ -565,7 +565,7 @@ export default function TransferModal({
                   </span>
                 </div>
                 {cashOutPnl && (
-                  <div className={accStyles.cryptoPnlRow} style={{ color: cashOutPnl.isProfit ? 'var(--income)' : 'var(--red)' }}>
+                  <div className={accStyles.cryptoPnlRow} style={{ color: cashOutPnl.isProfit ? 'var(--income-ink)' : 'var(--red)' }}>
                     <span>Estimated Realized P&L:</span>
                     <span>{cashOutPnl.isProfit ? '+' : ''}{fmt(cashOutPnl.diff, s)} ({cashOutPnl.pct}%)</span>
                   </div>

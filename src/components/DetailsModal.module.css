@@ -268,8 +268,8 @@
 }
 
 .txPaid {
-  background: color-mix(in srgb, var(--income, #10b981) 14%, transparent);
-  color: var(--income, #10b981);
+  background: color-mix(in srgb, var(--income-ink, #10b981) 14%, transparent);
+  color: var(--income-ink, #10b981);
 }
 
 .txUnpaid {
@@ -295,7 +295,7 @@
 }
 
 .valIncome {
-  color: var(--income, #10b981);
+  color: var(--income-ink, #10b981);
 }
 
 .valExpense {

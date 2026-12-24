@@ -117,7 +117,7 @@
 }
 
 .valPositive {
-  color: var(--income);
+  color: var(--income-ink);
 }
 
 .valNegative {
@@ -333,7 +333,7 @@
 }
 
 .iconIncome {
-  background: color-mix(in srgb, var(--income) 12%, var(--surface2));
+  background: color-mix(in srgb, var(--income-ink) 12%, var(--surface2));
 }
 
 .rowInfo {
@@ -381,8 +381,8 @@
 }
 
 .badgeIncome {
-  background: color-mix(in srgb, var(--income) 12%, transparent);
-  color: var(--income);
+  background: color-mix(in srgb, var(--income-ink) 12%, transparent);
+  color: var(--income-ink);
 }
 
 .monthlyEquivChip {
@@ -412,7 +412,7 @@
 }
 
 .amountIncome {
-  color: var(--income);
+  color: var(--income-ink);
 }
 
 .rowBottom {

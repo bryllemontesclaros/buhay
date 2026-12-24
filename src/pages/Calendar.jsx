@@ -46,6 +46,7 @@ import styles from './Page.module.css'
 import calStyles from './Calendar.module.css'
 import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
+import ModalShell from '../components/ui/ModalShell'
 import { triggerHaptic, playHapticTick } from '../lib/gestures'
 
 function normalizeAmountInput(value) {
@@ -1995,7 +1996,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                       {`−${fmt(selectedDayExpense, s)}`}
                     </span>
                     <span style={{ color: 'var(--text3)' }}>·</span>
-                    <span style={{ color: selectedDayNet >= 0 ? 'var(--income)' : 'var(--red)', fontWeight: 600 }}>
+                    <span style={{ color: selectedDayNet >= 0 ? 'var(--income-ink)' : 'var(--red)', fontWeight: 600 }}>
                       {`Net ${fmt(selectedDayNet, s)}`}
                     </span>
                   </div>
@@ -2164,7 +2165,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
             {selectedIncome.length > 0 && (
               <div className={calStyles.daySection}>
                 <div className={calStyles.daySectionHeader}>
-                  <div className={calStyles.daySectionLabel} style={{ color: 'var(--income)' }}>Income</div>
+                  <div className={calStyles.daySectionLabel} style={{ color: 'var(--income-ink)' }}>Income</div>
                   <div className={calStyles.daySectionCount}>{selectedIncome.length}</div>
                 </div>
                 {selectedIncome.map((tx, index) => (
@@ -2654,7 +2655,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                 <button
                   type="button"
                   key={day}
-                  className={`${calStyles.cell} ${isToday ? calStyles.today : ''} ${isSelected ? calStyles.selectedCell : ''} ${(hasIncome || hasExpense || hasTransfer) ? calStyles.hasData : ''} ${isDangerDay ? calStyles.cellDanger : ''} ${isLowestDip ? calStyles.cellLowestDip : ''}`}
+                  className={`${calStyles.cell} ${isToday ? calStyles.today : ''} ${isSelected ? calStyles.selectedCell : ''} ${isDangerDay ? calStyles.cellDanger : ''} ${isLowestDip ? calStyles.cellLowestDip : ''}`}
                   onClick={() => handleDayCellClick(ds)}
                   aria-pressed={isSelected}
                   aria-label={dayAriaLabel}
@@ -2726,13 +2727,16 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
           {!isMobile && renderedDayPanel}
         </div>
 
-        {isMobile && selected && typeof document !== 'undefined' && createPortal(
-          <div className={calStyles.daySheetOverlay} onClick={closeSelectedDay}>
-            <div className={calStyles.daySheet} onClick={event => event.stopPropagation()}>
-              {renderedDayPanel}
-            </div>
-          </div>,
-          document.body
+        {isMobile && selected && typeof document !== 'undefined' && (
+          <ModalShell
+            isOpen={isMobile && !!selected}
+            onClose={closeSelectedDay}
+            overlayClassName={calStyles.daySheetOverlay}
+            className={calStyles.daySheet}
+            ariaLabel="Selected day details"
+          >
+            {renderedDayPanel}
+          </ModalShell>
         )}
 
 
@@ -2920,7 +2924,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                                       : 'var(--surface2)',
                             color:
                               item.type === 'income'
-                                ? 'var(--income)'
+                                ? 'var(--income-ink)'
                                 : item.type === 'bill'
                                   ? 'var(--amber)'
                                   : item.type === 'debt-due'

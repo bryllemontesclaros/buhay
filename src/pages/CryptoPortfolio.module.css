@@ -260,6 +260,12 @@
   flex-wrap: wrap;
 }
 
+.heroPnlWrap {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 .pnlBadge {
   display: inline-flex;
   align-items: center;

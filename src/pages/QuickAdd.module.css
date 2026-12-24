@@ -44,8 +44,8 @@
 
 .typeTabIncome {
   background: var(--income-dim);
-  border-color: var(--income);
-  color: var(--income) !important;
+  border-color: var(--income-ink);
+  color: var(--income-ink) !important;
   font-weight: 700;
 }
 

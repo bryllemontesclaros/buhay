@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { deleteField } from 'firebase/firestore'
 import { fsAdd, fsDel, fsDeleteTransaction, fsMarkBillPaid, fsUpdate } from '../lib/firestore'
 import { confirmApp, confirmDeleteApp, notifyApp } from '../lib/appFeedback'
@@ -8,6 +7,7 @@ import { fmt, formatDisplayDate, RECUR_OPTIONS, today, playTick, displayValue, m
 import { getRecurringOccurrenceKey } from '../lib/recurrence'
 import { Button } from '../components/ui/Button'
 import SwipeableCard from '../components/SwipeableCard'
+import ModalShell from '../components/ui/ModalShell'
 import styles from './Page.module.css'
 import bStyles from './Bills.module.css'
 
@@ -498,9 +498,14 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
         </div>
       </div>
 
-      {showDrawer && createPortal(
-        <div className={bStyles.drawerOverlay} onClick={() => setShowDrawer(false)}>
-          <div className={bStyles.drawerContent} onClick={e => e.stopPropagation()}>
+      {showDrawer && (
+        <ModalShell
+          isOpen={showDrawer}
+          onClose={() => setShowDrawer(false)}
+          overlayClassName={bStyles.drawerOverlay}
+          className={bStyles.drawerContent}
+          ariaLabel="Add Recurring Bill"
+        >
             <div className={bStyles.drawerHeader}>
               <h3>Add Recurring Bill</h3>
               <button className={bStyles.drawerClose} onClick={() => setShowDrawer(false)}>✕</button>
@@ -593,19 +598,14 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
               <button className={styles.btnGhost} onClick={() => setShowDrawer(false)} style={{ flex: 1 }}>Cancel</button>
               <button className={styles.btnAdd} onClick={handleAdd} style={{ flex: 2, margin: 0 }}>Add Bill</button>
             </div>
-          </div>
-        </div>,
-        document.body
+        </ModalShell>
       )}
       
-      {paymentBill && createPortal(
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Mark ${paymentBill.name} paid`}
-          style={{
-            position: 'fixed',
-            inset: 0,
+      {paymentBill && (
+        <ModalShell
+          isOpen={!!paymentBill}
+          onClose={closePayment}
+          overlayStyle={{
             zIndex: 700,
             overflowY: 'auto',
             display: 'flex',
@@ -616,12 +616,10 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
             backdropFilter: 'blur(14px)',
             WebkitBackdropFilter: 'blur(14px)',
           }}
-          onClick={event => {
-            if (event.target === event.currentTarget) closePayment()
-          }}
+          className={styles.formCard}
+          style={{ width: 'min(500px, 100%)', margin: 0, padding: 24, backgroundColor: 'var(--surface)', borderRadius: 24 }}
+          ariaLabel={`Mark ${paymentBill.name} paid`}
         >
-          <div style={{ margin: 'auto 0', width: '100%', display: 'flex', justifyContent: 'center' }}>
-            <div className={styles.formCard} style={{ width: 'min(500px, 100%)', margin: 0, padding: 24, backgroundColor: 'var(--surface)', borderRadius: 24 }}>
               <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 24, margin: '0 0 16px', color: 'var(--text)' }}>
                 Mark {paymentBill.name} paid
               </h2>
@@ -683,10 +681,7 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
                   {paymentSaving ? 'Saving...' : 'Deduct & Save Expense'}
                 </button>
               </div>
-            </div>
-          </div>
-        </div>,
-        document.body
+        </ModalShell>
       )}
     </>
   )

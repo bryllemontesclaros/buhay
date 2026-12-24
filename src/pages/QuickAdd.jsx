@@ -278,7 +278,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
       setError(err?.message || 'Could not save this entry right now. Check your connection and try again.')
     }
   }
-  const color = isIncome ? 'var(--income)' : 'var(--expense)'
+  const color = isIncome ? 'var(--income-ink)' : 'var(--expense)'
   const bgColor = isIncome ? 'var(--income-dim)' : 'var(--expense-dim)'
 
 

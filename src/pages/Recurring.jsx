@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { fsAdd, fsUpdateTransaction } from '../lib/firestore'
 import { confirmApp, notifyApp } from '../lib/appFeedback'
 import { RECUR_OPTIONS, fmt, playTick, formatDisplayDate, displayValue, maskMoney, today } from '../lib/utils'
 import styles from './Page.module.css'
 import sStyles from './Recurring.module.css'
+import ModalShell from '../components/ui/ModalShell'
 import { getBillOccurrencesForMonth, getVirtualBills, isBillPaidForPeriod } from '../lib/bills'
 import { getRecurringOccurrenceKey } from '../lib/recurrence'
 import Bills from './Bills'
@@ -405,7 +405,7 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
         {/* COMMITMENT METER & STATS PILLS */}
         <div className={sStyles.radarMetricsStrip}>
           <div className={sStyles.radarMetricPill}>
-            <span className={sStyles.metricDot} style={{ background: 'var(--income)' }} />
+            <span className={sStyles.metricDot} style={{ background: 'var(--income-ink)' }} />
             <span className={sStyles.metricLabel}>Expected Income:</span>
             <span className={sStyles.metricVal}>{money(totals.income)}/mo</span>
           </div>
@@ -542,9 +542,14 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
       )}
 
       {/* 1-CLICK ADD RECURRING MODAL */}
-      {showAddModal && typeof document !== 'undefined' && createPortal(
-        <div className={sStyles.modalOverlay} onClick={() => setShowAddModal(false)}>
-          <div className={sStyles.modalCard} onClick={e => e.stopPropagation()}>
+      {showAddModal && typeof document !== 'undefined' && (
+        <ModalShell
+          isOpen={showAddModal}
+          onClose={() => setShowAddModal(false)}
+          overlayClassName={sStyles.modalOverlay}
+          className={sStyles.modalCard}
+          ariaLabel="Add Recurring Item"
+        >
             <div className={sStyles.modalHeader}>
               <div>
                 <div className={sStyles.modalEyebrow}>New Recurring Rule</div>
@@ -669,15 +674,18 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
                 </button>
               </div>
             </form>
-          </div>
-        </div>,
-        document.body
+        </ModalShell>
       )}
 
       {/* EDIT RECURRING MODAL */}
-      {editingTx && typeof document !== 'undefined' && createPortal(
-        <div className={sStyles.modalOverlay} onClick={() => setEditingTx(null)}>
-          <div className={sStyles.modalCard} onClick={e => e.stopPropagation()}>
+      {editingTx && typeof document !== 'undefined' && (
+        <ModalShell
+          isOpen={!!editingTx}
+          onClose={() => setEditingTx(null)}
+          overlayClassName={sStyles.modalOverlay}
+          className={sStyles.modalCard}
+          ariaLabel="Edit Recurring Item"
+        >
             <div className={sStyles.modalHeader}>
               <div>
                 <div className={sStyles.modalEyebrow}>Edit Rule</div>
@@ -772,9 +780,7 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
                 </button>
               </div>
             </form>
-          </div>
-        </div>,
-        document.body
+        </ModalShell>
       )}
     </div>
   )

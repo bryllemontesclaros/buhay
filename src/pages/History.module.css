@@ -59,7 +59,7 @@
 }
 
 .compactStatIn {
-  color: var(--income);
+  color: var(--income-ink);
   font-family: var(--font-mono);
   font-weight: 600;
 }
@@ -152,7 +152,7 @@
 
 .heroAsideFill {
   height: 100%;
-  background: linear-gradient(90deg, var(--income), var(--accent));
+  background: linear-gradient(90deg, var(--income-ink), var(--accent));
   border-radius: 999px;
   transition: width 0.3s ease;
 }
@@ -203,7 +203,7 @@
 }
 
 .summaryValueAccent {
-  color: var(--income);
+  color: var(--income-ink);
 }
 
 .summaryValueRed {
@@ -576,9 +576,9 @@
 }
 
 .statusPillPaid {
-  background: color-mix(in srgb, var(--income) 15%, var(--surface2));
-  color: var(--income);
-  border-color: color-mix(in srgb, var(--income) 30%, transparent);
+  background: color-mix(in srgb, var(--income-ink) 15%, var(--surface2));
+  color: var(--income-ink);
+  border-color: color-mix(in srgb, var(--income-ink) 30%, transparent);
 }
 
 .statusPillUnpaid {
