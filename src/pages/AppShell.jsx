@@ -340,6 +340,8 @@ export default function AppShell({ user }) {
   const [buhayActionRequest, setBuhayActionRequest] = useState(null)
 
   const [mobileNavMenuOpen, setMobileNavMenuOpen] = useState(false)
+  const mobileMoreSheetRef = useRef(null)
+  const mobileMoreLastFocusRef = useRef(null)
   const [workspaceDropdownOpen, setWorkspaceDropdownOpen] = useState(false)
   const [calendarQuickAddDate, setCalendarQuickAddDate] = useState('')
   const [emailVerified, setEmailVerified] = useState(() => Boolean(auth.currentUser?.emailVerified || user?.emailVerified))
@@ -829,9 +831,49 @@ export default function AppShell({ user }) {
     ...financeMoreNav,
     { id: 'settings', label: 'Settings', iconKey: 'settings', section: 'System', space: 'system' }
   ]
+  const mobileMoreGroups = [
+    { title: 'Planning', items: financeMoreNav.filter(n => n.section === 'Planning') },
+    { title: 'Insights & tools', items: financeMoreNav.filter(n => n.section === 'Insights & tools') },
+    { title: 'Settings', items: mobileMoreNav.filter(n => n.section === 'Settings') },
+  ].filter(g => g.items.length)
   const mobileMoreTitle = 'More'
-  const mobileMoreMeta = 'Open planning tools, optional insights, and settings here.'
   const isMorePage = financeMoreNav.some(item => item.id === page)
+
+  useEffect(() => {
+    if (!mobileNavMenuOpen) return undefined
+    mobileMoreLastFocusRef.current = document.activeElement
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const sheet = mobileMoreSheetRef.current
+    const focusable = sheet ? sheet.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') : []
+    if (focusable.length) focusable[0].focus()
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMobileNavMenuOpen(false)
+      }
+      if (event.key !== 'Tab' || !sheet) return
+      const nodes = Array.from(sheet.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+      if (!nodes.length) return
+      const first = nodes[0]
+      const last = nodes[nodes.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
+      if (mobileMoreLastFocusRef.current && typeof mobileMoreLastFocusRef.current.focus === 'function') {
+        mobileMoreLastFocusRef.current.focus()
+      }
+    }
+  }, [mobileNavMenuOpen])
   const shouldHideBottomNav = mobileNavMenuOpen || quickAddSheet.open
   const isBottomNavItemActive = item => (
     activeSpace === 'buhay' && page === item.id
@@ -1323,14 +1365,18 @@ export default function AppShell({ user }) {
             onClick={() => setMobileNavMenuOpen(false)}
             aria-label="Close more pages"
           />
-          <div className={styles.mobileNavSheet} role="dialog" aria-modal="true" aria-labelledby="mobile-more-title" aria-describedby="mobile-more-description">
+          <div
+            ref={mobileMoreSheetRef}
+            className={styles.mobileNavSheet}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mobile-more-title"
+            aria-describedby="mobile-more-description"
+          >
             <div className="srOnly" id="mobile-more-description">Extra app pages and tools.</div>
             <div className={styles.mobileNavSheetHandle} aria-hidden="true" />
             <div className={styles.mobileNavSheetHeader}>
-              <div>
-                <div className={styles.mobileNavSheetTitle} id="mobile-more-title">{mobileMoreTitle}</div>
-                <div className={styles.mobileNavSheetMeta}>{mobileMoreMeta}</div>
-              </div>
+              <div className={styles.mobileNavSheetTitle} id="mobile-more-title">{mobileMoreTitle}</div>
               <button
                 type="button"
                 className={styles.mobileNavSheetClose}
@@ -1340,30 +1386,36 @@ export default function AppShell({ user }) {
                 ✕
               </button>
             </div>
-            <div className={styles.mobileNavList}>
-              {mobileMoreNav.map(n => (
-                <button
-                  key={n.id}
-                  type="button"
-                  className={`${styles.mobileNavLink} ${page === n.id ? styles.mobileNavLinkActive : ''}`}
-                  onClick={() => {
-                    if (n.id === 'settings') {
-                      openSettings()
-                    } else {
-                      navigateToFinancePage(n.id)
-                    }
-                    setMobileNavMenuOpen(false)
-                  }}
-                  aria-current={page === n.id ? 'page' : undefined}
-                  aria-label={`Open ${n.label}`}
-                >
-                  <span className={styles.mobileNavLinkIcon}>{NAV_ICONS[n.iconKey]}</span>
-                  <span className={styles.mobileNavLinkCopy}>
-                    <span className={styles.mobileNavLinkLabel}>{n.label}</span>
-                    <span className={styles.mobileNavLinkMeta}>{n.section || 'More'}</span>
-                  </span>
-                  <span className={styles.mobileNavLinkChevron}>›</span>
-                </button>
+            <div className={styles.mobileNavSheetBody}>
+              {mobileMoreGroups.map(group => (
+                <section key={group.title} className={styles.mobileNavGroup}>
+                  <div className={styles.mobileNavGroupTitle}>{group.title}</div>
+                  <div className={styles.mobileNavList}>
+                    {group.items.map(n => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        className={`${styles.mobileNavLink} ${page === n.id ? styles.mobileNavLinkActive : ''}`}
+                        onClick={() => {
+                          if (n.id === 'settings') {
+                            openSettings()
+                          } else {
+                            navigateToFinancePage(n.id)
+                          }
+                          setMobileNavMenuOpen(false)
+                        }}
+                        aria-current={page === n.id ? 'page' : undefined}
+                        aria-label={`Open ${n.label}`}
+                      >
+                        <span className={styles.mobileNavLinkIcon}>{NAV_ICONS[n.iconKey]}</span>
+                        <span className={styles.mobileNavLinkCopy}>
+                          <span className={styles.mobileNavLinkLabel}>{n.label}</span>
+                        </span>
+                        <span className={styles.mobileNavLinkChevron} aria-hidden="true">›</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
               ))}
             </div>
           </div>
