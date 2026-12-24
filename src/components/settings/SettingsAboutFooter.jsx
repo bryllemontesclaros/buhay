@@ -1,0 +1,89 @@
+import styles from '../../pages/Page.module.css'
+import settStyles from '../../pages/Settings.module.css'
+
+export default function SettingsAboutFooter({ ctx }) {
+  const {
+    feedbackSaved, openFeedback,
+    VERSION, currentDisplayName, user,
+    DONATION_WALLETS, donationMsg, handleCopyWallet,
+  } = ctx
+
+  return (
+    <div className={`${styles.card} ${settStyles.surfaceCard} ${settStyles.fullSpanCard}`}>
+      {feedbackSaved && <div className={settStyles.feedbackSaved}>{feedbackSaved}</div>}
+
+      <div className={settStyles.subsection} style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
+        <div className={settStyles.subsectionTitle}>Feedback</div>
+        <p className={settStyles.subsectionCopy}>Share ideas, report issues, rate the app, or leave a testimonial.</p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className={settStyles.btnExport} onClick={() => openFeedback('feedback')}>💡 Send Feedback</button>
+          <button type="button" className={settStyles.btnExport} onClick={() => openFeedback('bug')}>🐛 Report a Bug</button>
+          <button type="button" className={settStyles.btnExport} onClick={() => openFeedback('rating')}>⭐ Rate Buhay</button>
+          <button type="button" className={settStyles.btnExport} onClick={() => openFeedback('testimonial')}>💬 Testimonial</button>
+        </div>
+      </div>
+
+      <details className={settStyles.inlineDisclosure} style={{ marginTop: 12 }}>
+        <summary className={settStyles.inlineDisclosureSummary}>
+          <span>About Buhay</span>
+          <small>Version, brand, and the account you are using.</small>
+        </summary>
+        <div className={settStyles.inlineDisclosureBody}>
+          <div className={settStyles.aboutBlock}>
+            <div className={settStyles.aboutLogo}>Buhay</div>
+            <div className={settStyles.aboutTagline}>Bawat araw, mas malinaw.</div>
+            <div className={settStyles.aboutMeta}>Version {VERSION}</div>
+            <div className={settStyles.aboutDesc}>
+              A private, calm personal finance and cashflow cockpit built with clarity and warmth.
+            </div>
+            <div className={settStyles.aboutUser}>Logged in as <strong>{currentDisplayName || user.email}</strong></div>
+          </div>
+        </div>
+      </details>
+
+      <details className={settStyles.inlineDisclosure} style={{ marginTop: 12 }}>
+        <summary className={settStyles.inlineDisclosureSummary}>
+          <span>Support Buhay</span>
+          <small>Optional tip &amp; crypto options to fuel development.</small>
+        </summary>
+        <div className={settStyles.inlineDisclosureBody}>
+          <p className={settStyles.subsectionCopy}>If Buhay helps your daily workflow, you can support development with a coffee or crypto tip below.</p>
+          {donationMsg.text && (
+            <div className={`${settStyles.statusBanner} ${donationMsg.ok ? settStyles.statusBannerOk : settStyles.statusBannerError}`}>
+              {donationMsg.text}
+            </div>
+          )}
+          <div className={settStyles.donateGrid}>
+            {DONATION_WALLETS.map(wallet => (
+              <div key={wallet.key} className={settStyles.donateCard}>
+                <div className={settStyles.donateTop}>
+                  <div>
+                    <div className={settStyles.donateTitle}>{wallet.title}</div>
+                    <div className={settStyles.donateMeta}>{wallet.shortTitle} wallet</div>
+                  </div>
+                  <button className={settStyles.btnExport} onClick={() => ctx.handleCopyWallet(wallet.title, wallet.address)}>
+                    Copy
+                  </button>
+                </div>
+                <div className={settStyles.donateAddress}>{wallet.address}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </details>
+
+      <div style={{ marginTop: 16 }}>
+        <button
+          className={settStyles.logoutButton}
+          onClick={async () => {
+            const { signOut } = await import('firebase/auth')
+            const { auth: authRef } = await import('../../lib/firebase')
+            await signOut(authRef)
+          }}
+        >
+          Log out
+        </button>
+      </div>
+    </div>
+  )
+}
