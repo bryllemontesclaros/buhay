@@ -11,6 +11,7 @@ export function TransactionComposer({
   editTx,
   isIncome,
   selected,
+  selectedLabel = '',
   switchComposerType,
   s,
   amountInputRef,
@@ -52,28 +53,29 @@ export function TransactionComposer({
               aria-labelledby="calendar-transaction-modal-title"
             >
             <div className={calStyles.modalHeader}>
-              <div className={calStyles.modalTitle} id="calendar-transaction-modal-title">
-                {editTx ? 'Edit transaction' : `Add ${isIncome ? 'Income' : 'Expense'}`}
-                {selected && !editTx && <span style={{ fontSize: 13, color: 'var(--text3)', marginLeft: 8 }}>{selected}</span>}
+              <div className={calStyles.modalTitleWrap}>
+                <div className={calStyles.modalTitle} id="calendar-transaction-modal-title">
+                  {editTx ? 'Edit transaction' : `Add ${isIncome ? 'income' : 'expense'}`}
+                </div>
+                {!editTx && selectedLabel && (
+                  <div className={calStyles.modalDate}>{selectedLabel}</div>
+                )}
               </div>
             <button type="button" onClick={closeTransactionEditor} className={calStyles.modalClose} disabled={formSaving} aria-label="Close transaction editor">✕</button>
             </div>
 
             {!editTx && (
-              <div className={calStyles.typeToggle}>
-                <button type="button" className={`${calStyles.typeBtn} ${isIncome ? calStyles.typeBtnIncome : ''}`} onClick={() => switchComposerType('income')} disabled={formSaving} aria-pressed={isIncome}>
-                  <span className={calStyles.typeBtnSign}>+</span><span>Income</span>
-                </button>
+              <div className={calStyles.typeToggle} role="tablist" aria-label="Transaction type">
                 <button type="button" className={`${calStyles.typeBtn} ${!isIncome ? calStyles.typeBtnExpense : ''}`} onClick={() => switchComposerType('expense')} disabled={formSaving} aria-pressed={!isIncome}>
-                  <span className={calStyles.typeBtnSign}>−</span><span>Expense</span>
+                  Expense
+                </button>
+                <button type="button" className={`${calStyles.typeBtn} ${isIncome ? calStyles.typeBtnIncome : ''}`} onClick={() => switchComposerType('income')} disabled={formSaving} aria-pressed={isIncome}>
+                  Income
                 </button>
               </div>
             )}
 
             <div className={calStyles.amountField}>
-              <span className={calStyles.amountSign} style={{ color: isIncome ? 'var(--income)' : 'var(--red)' }}>
-                {isIncome ? '+' : '−'}
-              </span>
               <span className={calStyles.amountSymbol}>{s}</span>
               <input
                 ref={amountInputRef}
@@ -92,8 +94,8 @@ export function TransactionComposer({
 
             <div className={calStyles.modalFields}>
               <div className={styles.formGroup}>
-                <label>{isIncome ? 'Name' : 'Name'}</label>
-                <input placeholder="Name" value={form.desc} onChange={event => set('desc', event.target.value)} disabled={formSaving} required />
+                <label>Name</label>
+                <input placeholder={isIncome ? 'e.g. Salary, Client payment' : 'e.g. Groceries, Lunch'} value={form.desc} onChange={event => set('desc', event.target.value)} disabled={formSaving} required />
               </div>
               <div className={styles.formGroup}>
                 <label>Account</label>
@@ -107,7 +109,7 @@ export function TransactionComposer({
                 </select>
               </div>
               <div className={`${styles.formGroup} ${isCurrentModalCreditCard && calendarBillingCycleOptions.length > 0 ? '' : calStyles.modalFieldFull}`}>
-                <label>Counts in balances</label>
+                <label>Payment status</label>
                 <select value={form.paymentStatus} onChange={event => set('paymentStatus', event.target.value)} disabled={formSaving}>
                   <option value="paid">Paid</option>
                   <option value="unpaid">Unpaid</option>
@@ -132,8 +134,32 @@ export function TransactionComposer({
             </div>
 
             <details className={calStyles.advancedBox}>
-              <summary className={calStyles.advancedSummary}><span>More options</span><small>Account, payment status, recurrence</small></summary>
+              <summary className={calStyles.advancedSummary}><span>More options</span><small>Category, recurrence</small></summary>
               <div className={calStyles.advancedGrid}>
+                <div className={styles.formGroup}>
+                  <label>Category</label>
+                  <select
+                    value={form.cat}
+                    onChange={event => applyComposerCategory(event.target.value)}
+                    disabled={formSaving}
+                  >
+                    {cats.map(c => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className={styles.formGroup}>
+                  <label>Subcategory</label>
+                  <select
+                    value={form.subcat}
+                    onChange={event => applyComposerSubcategory(event.target.value)}
+                    disabled={formSaving}
+                  >
+                    {subcats.map(sc => (
+                      <option key={sc} value={sc}>{sc}</option>
+                    ))}
+                  </select>
+                </div>
                 <div className={`${styles.formGroup} ${calStyles.advancedFull}`}>
                   <label>Recurrence</label>
                   <div className={calStyles.recurGrid}>
@@ -178,7 +204,7 @@ export function TransactionComposer({
                 variant={isIncome ? 'primary' : 'danger'}
                 disabled={formSaving || !Number.isFinite(parseFloat(form.amount)) || parseFloat(form.amount) <= 0}
               >
-                {formSaving ? 'Saving...' : editTx ? 'Save changes' : isIncome ? '+ Add income' : '− Add expense'}
+                {formSaving ? 'Saving...' : editTx ? 'Save changes' : isIncome ? 'Add income' : 'Add expense'}
               </Button>
             </div>
           </div>

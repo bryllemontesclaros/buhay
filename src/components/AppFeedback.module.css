@@ -23,10 +23,12 @@
   animation: feedbackIn var(--motion-duration-slow) var(--motion-ease-out) both;
 }
 
-.toneSuccess { --feedback-tone: var(--accent); }
+.toneSuccess,
+.tonePositive { --feedback-tone: var(--accent); }
 .toneWarning { --feedback-tone: var(--amber); }
 .toneDanger { --feedback-tone: var(--red); }
 .toneError { --feedback-tone: var(--red); }
+.toneNeutral { --feedback-tone: var(--blue); }
 
 .toastCopy {
   min-width: 0;
@@ -174,6 +176,10 @@
   box-shadow: 0 16px 28px color-mix(in srgb, var(--feedback-tone) 18%, transparent);
 }
 
+.confirmSheet.toneDanger .confirmBtn {
+  color: #ffffff;
+}
+
 .cancelBtn:hover,
 .confirmBtn:hover {
   transform: translateY(-1px);
@@ -213,7 +219,8 @@
   }
 
   .confirmActions {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column-reverse;
   }
 }
 

@@ -1285,29 +1285,45 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
         message: 'This entry is only a projection. Edit or remove the original recurring transaction instead.',
         tone: 'warning',
       })
-      return
+      return false
     }
     if (!(await confirmApp({
-      title: 'Delete this transaction?',
-      message: `Delete ${tx.desc || 'this entry'} from ${tx.date || 'this day'}? Linked account balances will be updated if this entry already affected them.`,
-      confirmLabel: 'Delete transaction',
-      cancelLabel: 'Keep it',
+      title: `Delete ${tx.desc || 'this transaction'}?`,
+      message: `This entry from ${formatDisplayDate(tx.date) || tx.date || 'this day'} will be removed. Linked account balances will be updated.`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
       tone: 'danger',
-    }))) return
-    fsDeleteTransaction(user.uid, tx.type === 'income' ? 'income' : 'expenses', tx, data.accounts).catch(e => console.error(e))
+    }))) return false
+    try {
+      await fsDeleteTransaction(user.uid, tx.type === 'income' ? 'income' : 'expenses', tx, data.accounts)
+      notifyApp({ title: 'Transaction deleted', message: `${tx.desc || 'The entry'} was removed and your balance was updated.`, tone: 'success' })
+      return true
+    } catch (error) {
+      console.error(error)
+      notifyApp({ title: 'Delete failed', message: 'Could not delete this transaction. Try again.', tone: 'error' })
+      return false
+    }
   }
 
   async function handleDeleteTransfer(transfer) {
-    if (!user?.uid) return
+    if (!user?.uid) return false
     playTick()
     if (!(await confirmApp({
-      title: 'Delete this transfer?',
-      message: `Delete ${transfer.desc || 'this transfer'} from ${transfer.date || 'this day'}? Linked account balances will be reverted.`,
-      confirmLabel: 'Delete transfer',
-      cancelLabel: 'Keep it',
+      title: `Delete ${transfer.desc || 'this transfer'}?`,
+      message: `This transfer from ${formatDisplayDate(transfer.date) || transfer.date || 'this day'} will be removed. Linked account balances will be reverted.`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
       tone: 'danger',
-    }))) return
-    fsDeleteTransfer(user.uid, transfer, data.accounts, data.goals).catch(e => console.error(e))
+    }))) return false
+    try {
+      await fsDeleteTransfer(user.uid, transfer, data.accounts, data.goals)
+      notifyApp({ title: 'Transfer deleted', message: 'The transfer was removed and balances were reversed.', tone: 'success' })
+      return true
+    } catch (error) {
+      console.error(error)
+      notifyApp({ title: 'Delete failed', message: 'Could not delete this transfer. Try again.', tone: 'error' })
+      return false
+    }
   }
 
   async function handleTogglePaymentStatus(tx) {
@@ -3084,6 +3100,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
         editTx={editTx}
         isIncome={isIncome}
         selected={selected}
+        selectedLabel={selected ? formatDisplayDate(selected) : ''}
         switchComposerType={switchComposerType}
         s={s}
         amountInputRef={amountInputRef}
