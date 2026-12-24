@@ -82,7 +82,7 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(5, 8, 16, 0.44);
+  background: rgba(5, 8, 16, 0.55);
   animation: overlayIn var(--motion-duration) var(--motion-ease-out) both;
 }
 
@@ -94,9 +94,9 @@
   border-radius: 30px;
   border: 1px solid color-mix(in srgb, var(--feedback-tone) 28%, var(--glass-border));
   background:
-    radial-gradient(circle at top right, color-mix(in srgb, var(--feedback-tone) 14%, transparent), transparent 42%),
-    linear-gradient(180deg, color-mix(in srgb, var(--glass-2) 78%, var(--surface) 22%), color-mix(in srgb, var(--surface) 92%, transparent 8%));
-  box-shadow: var(--glass-shadow-strong);
+    radial-gradient(circle at top right, color-mix(in srgb, var(--feedback-tone) 10%, transparent), transparent 46%),
+    var(--surface-solid);
+  box-shadow: var(--shadow-modal);
   animation: sheetIn var(--motion-duration-slow) var(--motion-ease-out) both;
 }
 
@@ -164,9 +164,9 @@
 }
 
 .cancelBtn {
-  border: 1px solid color-mix(in srgb, var(--glass-border) 58%, var(--border));
-  background: color-mix(in srgb, var(--glass-1) 82%, var(--surface2) 18%);
-  color: var(--text2);
+  border: 1px solid var(--border);
+  background: var(--surface-solid-2);
+  color: var(--text);
 }
 
 .confirmBtn {
