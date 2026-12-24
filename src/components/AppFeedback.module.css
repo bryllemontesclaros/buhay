@@ -1,3 +1,15 @@
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .toastWrap {
   position: fixed;
   top: calc(18px + env(safe-area-inset-top));
@@ -7,18 +19,17 @@
 }
 
 .toast {
-  --feedback-tone: var(--blue);
+  --feedback-tone: var(--text3);
   width: min(360px, calc(100vw - 32px));
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 13px 13px 13px 15px;
-  border-radius: 24px;
-  border: 1px solid color-mix(in srgb, var(--feedback-tone) 28%, var(--glass-border));
-  background:
-    radial-gradient(circle at top right, color-mix(in srgb, var(--feedback-tone) 14%, transparent), transparent 42%),
-    linear-gradient(180deg, color-mix(in srgb, var(--glass-2) 78%, var(--surface) 22%), color-mix(in srgb, var(--surface) 92%, transparent 8%));
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
   box-shadow: var(--glass-shadow);
+  color: var(--text);
   pointer-events: auto;
   animation: feedbackIn var(--motion-duration-slow) var(--motion-ease-out) both;
 }
@@ -26,9 +37,20 @@
 .toneSuccess,
 .tonePositive { --feedback-tone: var(--accent); }
 .toneWarning { --feedback-tone: var(--amber); }
-.toneDanger { --feedback-tone: var(--red); }
+.toneDanger,
 .toneError { --feedback-tone: var(--red); }
-.toneNeutral { --feedback-tone: var(--blue); }
+.toneInfo { --feedback-tone: var(--blue); }
+.toneNeutral { --feedback-tone: var(--text3); }
+
+.toast.toneSuccess,
+.toast.tonePositive,
+.toast.toneWarning,
+.toast.toneDanger,
+.toast.toneError,
+.toast.toneInfo,
+.toast.toneNeutral {
+  border-color: color-mix(in srgb, var(--feedback-tone) 35%, var(--border));
+}
 
 .toastCopy {
   min-width: 0;
@@ -43,24 +65,47 @@
 }
 
 .toastMessage {
-  margin-top: 3px;
+  margin-top: 2px;
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--text2);
+}
+
+.toastActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.toastAction {
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--feedback-tone) 40%, var(--border));
+  background: color-mix(in srgb, var(--feedback-tone) 12%, var(--surface-solid));
+  color: var(--feedback-tone);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--motion-duration-fast) ease, transform var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.toastAction:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--feedback-tone) 18%, var(--surface-solid));
 }
 
 .toastClose {
   width: 32px;
   height: 32px;
   min-width: 32px;
-  min-height: 32px !important;
-  max-width: 32px;
-  max-height: 32px;
-  aspect-ratio: 1 / 1;
+  min-height: 32px;
   padding: 0;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--glass-border) 58%, var(--border));
-  background: color-mix(in srgb, var(--glass-1) 82%, var(--surface2) 18%);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid-2);
   color: var(--text3);
   display: inline-flex;
   align-items: center;
@@ -72,6 +117,7 @@
 
 .toastClose:hover {
   color: var(--text);
+  background: var(--surface-solid-3);
 }
 
 .confirmOverlay {
@@ -91,12 +137,10 @@
   position: relative;
   width: min(420px, 100%);
   padding: 18px;
-  border-radius: 30px;
-  border: 1px solid color-mix(in srgb, var(--feedback-tone) 28%, var(--glass-border));
-  background:
-    radial-gradient(circle at top right, color-mix(in srgb, var(--feedback-tone) 10%, transparent), transparent 46%),
-    var(--surface-solid);
-  box-shadow: var(--shadow-modal);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  box-shadow: var(--glass-shadow-strong);
   animation: sheetIn var(--motion-duration-slow) var(--motion-ease-out) both;
 }
 
@@ -115,28 +159,28 @@
 .confirmBadge {
   width: 42px;
   height: 42px;
-  border-radius: 17px;
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 12px;
   color: var(--feedback-tone);
-  background: color-mix(in srgb, var(--feedback-tone) 14%, var(--glass-1));
-  border: 1px solid color-mix(in srgb, var(--feedback-tone) 24%, var(--glass-border));
+  background: color-mix(in srgb, var(--feedback-tone) 12%, var(--surface-solid-2));
+  border: 1px solid color-mix(in srgb, var(--feedback-tone) 24%, var(--border));
 }
 
 .confirmTitle {
   font-family: var(--font-display);
-  font-size: 24px;
-  line-height: 1;
-  letter-spacing: -0.04em;
+  font-size: 20px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   color: var(--text);
 }
 
 .confirmMessage {
   margin-top: 8px;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.5;
   color: var(--text2);
 }
 
@@ -149,8 +193,8 @@
 
 .cancelBtn,
 .confirmBtn {
-  min-height: 48px;
-  border-radius: 16px;
+  min-height: 44px;
+  border-radius: 10px;
   padding: 11px 14px;
   font-family: var(--font-body);
   font-size: 14px;
@@ -170,10 +214,9 @@
 }
 
 .confirmBtn {
-  border: 1px solid color-mix(in srgb, var(--feedback-tone) 38%, var(--glass-border));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--feedback-tone) 84%, white 16%), color-mix(in srgb, var(--feedback-tone) 90%, black 10%));
-  color: #08110d;
-  box-shadow: 0 16px 28px color-mix(in srgb, var(--feedback-tone) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--feedback-tone) 38%, var(--border));
+  background: var(--feedback-tone);
+  color: var(--accent-contrast);
 }
 
 .confirmSheet.toneDanger .confirmBtn {
@@ -190,43 +233,18 @@
     top: auto;
     right: 12px;
     left: 12px;
-    bottom: calc(92px + env(safe-area-inset-bottom));
+    bottom: calc(100px + env(safe-area-inset-bottom));
   }
 
   .toast {
     width: 100%;
-    border-radius: 22px;
-  }
-
-  .confirmOverlay {
-    align-items: flex-end;
-    padding: 0;
-  }
-
-  .confirmSheet {
-    width: 100%;
-    border-radius: 30px 30px 0 0;
-    padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
-  }
-
-  .confirmHandle {
-    display: block;
-    width: 42px;
-    height: 5px;
-    margin: 2px auto 14px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--text3) 45%, transparent);
-  }
-
-  .confirmActions {
-    display: flex;
-    flex-direction: column-reverse;
+    border-radius: 12px;
   }
 }
 
 @keyframes feedbackIn {
-  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes overlayIn {
@@ -235,6 +253,6 @@
 }
 
 @keyframes sheetIn {
-  from { opacity: 0; transform: translateY(14px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
 }
