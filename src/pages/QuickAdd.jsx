@@ -438,10 +438,23 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
         className={styles.advancedBox}
         onToggle={event => {
           if (!event.currentTarget.open) return
-          requestAnimationFrame(() => {
-            advancedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-            advancedRef.current?.querySelector('select, input, textarea, button')?.focus()
-          })
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const details = advancedRef.current
+            if (!details) return
+            let container = details.parentElement
+            while (container && container !== document.body) {
+              const style = window.getComputedStyle(container)
+              if (/auto|scroll/.test(style.overflowY)) break
+              container = container.parentElement
+            }
+            if (container && container !== document.body) {
+              const dRect = details.getBoundingClientRect()
+              const cRect = container.getBoundingClientRect()
+              const targetTop = dRect.top - cRect.top + container.scrollTop - 8
+              container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' })
+            }
+            details.querySelector('select, input, textarea, button')?.focus({ preventScroll: true })
+          }))
         }}
       >
         <summary className={styles.advancedSummary}>
