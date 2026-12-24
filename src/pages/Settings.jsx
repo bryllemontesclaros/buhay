@@ -13,12 +13,18 @@ import {
 } from 'firebase/auth'
 import { deleteField } from 'firebase/firestore'
 import { auth, getEmailActionSettings, getVerificationEmailErrorMessage, sendVerificationEmailSafe } from '../lib/firebase'
-import { fsAdd, fsDel, fsDeleteAccountData, fsResetFinancialData, fsRestoreBackup, fsSetProfile, fsUpdate } from '../lib/firestore'
+import { fsAdd, fsDeleteAccountData, fsResetFinancialData, fsRestoreBackup, fsSetProfile } from '../lib/firestore'
 import { LEGAL_CONTACT_EMAIL, LEGAL_CONTACT_HREF, LEGAL_OPERATOR_NAME } from '../lib/legal'
 import { DEFAULT_NOTIFICATION_PREFS, getNotificationPrefs } from '../lib/notifications'
 import { generateStructuredCSV, generateCleanJSONBackup, parseAndValidateBackup } from '../lib/exportEngine'
 import FinancialStatementModal from '../components/FinancialStatementModal'
-import { confirmApp, confirmDeleteApp, notifyApp } from '../lib/appFeedback'
+import SettingsAccountSection from '../components/settings/SettingsAccountSection'
+import SettingsPreferencesSection from '../components/settings/SettingsPreferencesSection'
+import SettingsPrivacySection from '../components/settings/SettingsPrivacySection'
+import SettingsDataSection from '../components/settings/SettingsDataSection'
+import SettingsDangerSection from '../components/settings/SettingsDangerSection'
+import SettingsAboutFooter from '../components/settings/SettingsAboutFooter'
+import { confirmApp, notifyApp } from '../lib/appFeedback'
 import { CURRENCIES, displayValue, fmt, formatDisplayDate, maskMoney, playTick, today } from '../lib/utils'
 import styles from './Page.module.css'
 import settStyles from './Settings.module.css'
@@ -274,8 +280,6 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   const [pwForm, setPwForm] = useState({ current: '', next: '', confirm: '' })
   const [pwMsg, setPwMsg] = useState({ text: '', ok: false })
   const [pwLoading, setPwLoading] = useState(false)
-  const [goalForm, setGoalForm] = useState({ name: '', target: '', current: '', date: '' })
-  const [contribs, setContribs] = useState({})
   const [restoreMode, setRestoreMode] = useState('merge')
   const [restorePreview, setRestorePreview] = useState(null)
   const [restoreMsg, setRestoreMsg] = useState({ text: '', ok: false })
@@ -465,32 +469,6 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
     }
   }
 
-  async function handleAddGoal() {
-    if (!goalForm.name || !goalForm.target) {
-      notifyApp({ title: 'Goal needs details', message: 'Add a goal name and target amount before saving.', tone: 'warning' })
-      return
-    }
-    await fsAdd(user.uid, 'goals', {
-      name: goalForm.name,
-      target: parseFloat(goalForm.target),
-      current: parseFloat(goalForm.current) || 0,
-      date: goalForm.date,
-    })
-    setGoalForm({ name: '', target: '', current: '', date: '' })
-  }
-
-  async function handleGoalContrib(goal) {
-    const value = parseFloat(contribs[goal._id] || 0)
-    if (!value) return
-    const newValue = Math.min(goal.target, (goal.current || 0) + value)
-    await fsUpdate(user.uid, 'goals', goal._id, { current: newValue })
-    setContribs(current => ({ ...current, [goal._id]: '' }))
-  }
-
-  async function handleDelGoal(id) {
-    if (!(await confirmDeleteApp('this goal'))) return
-    await fsDel(user.uid, 'goals', id)
-  }
 
   function exportCSV() {
     try {
@@ -722,10 +700,32 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
     + data.accounts.length
     + data.budgets.length
     + (data.transfers || []).length
-  const goalDateSelected = Boolean(goalForm.date)
   const settingsCardClass = `${styles.card} ${settStyles.surfaceCard}`
   const settingsWideCardClass = `${styles.card} ${settStyles.surfaceCard} ${settStyles.fullSpanCard}`
   const settingsDangerCardClass = `${styles.card} ${settStyles.surfaceCard} ${settStyles.dangerCard}`
+  const ctx = {
+    user, data, profile, symbol: s, privacyMode,
+    accountForm, setAccountField, accountMsg, accountSaving,
+    handleSaveAccountProfile, handleSendVerification, emailVerified, verifySending,
+    handleChangeEmail, pwForm, setPwForm, pwMsg, pwLoading, handleChangePassword,
+    currentEmail, currentDisplayName,
+    notificationPrefs, handleNotificationToggle, notifMsg,
+    profileForm, setPF, profileSaved, handleSaveProfile,
+    NOTIFICATION_OPTIONS, CURRENCIES,
+    legalMsg, handleCopyLegalEmail, LEGAL_OPERATOR_NAME, LEGAL_CONTACT_EMAIL, LEGAL_CONTACT_HREF,
+    showStatementModal, setShowStatementModal,
+    exportDone, exportCSV, jsonExportDone, exportJSON,
+    restoreInputRef, handleRestoreFile, restoreMsg, restorePreview,
+    restoreMode, setRestoreMode, restoreExportedAt, restoreLoading, handleRestoreBackup,
+    money, totalTx, savingsTotal, s,
+    resetDone, resetting, handleReset,
+    deleteAccountForm, setDeleteAccountForm, deleteAccountMsg, deleteAccountLoading, handleDeleteAccount,
+    feedbackSaved, openFeedback, VERSION,
+    DONATION_WALLETS, donationMsg, handleCopyWallet,
+    activeCategory, setActiveCategory,
+    trackedRecords, enabledNotificationCount,
+  }
+
   return (
     <div className={`${styles.page} ${settStyles.settingsPage}`}>
       <div className={settStyles.heroSection}>
@@ -758,593 +758,50 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
 
       <div className={settStyles.categoryNavWrap}>
         <div className={settStyles.categoryNav} role="group" aria-label="Filter settings categories">
-          <button
-            type="button"
-            className={`${settStyles.navTab} ${activeCategory === 'all' ? settStyles.navTabActive : ''}`}
-            aria-pressed={activeCategory === 'all'}
-            onClick={() => { playTick(); setActiveCategory('all'); }}
-          >
-            ✦ All
-          </button>
-          <button
-            type="button"
-            className={`${settStyles.navTab} ${activeCategory === 'account' ? settStyles.navTabActive : ''}`}
-            aria-pressed={activeCategory === 'account'}
-            onClick={() => { playTick(); setActiveCategory('account'); }}
-          >
-            👤 Account & Security
-          </button>
-          <button
-            type="button"
-            className={`${settStyles.navTab} ${activeCategory === 'preferences' ? settStyles.navTabActive : ''}`}
-            aria-pressed={activeCategory === 'preferences'}
-            onClick={() => { playTick(); setActiveCategory('preferences'); }}
-          >
-            ⚙️ Preferences
-          </button>
-          <button
-            type="button"
-            className={`${settStyles.navTab} ${activeCategory === 'data' ? settStyles.navTabActive : ''}`}
-            aria-pressed={activeCategory === 'data'}
-            onClick={() => { playTick(); setActiveCategory('data'); }}
-          >
-            💾 Data & Backups
-          </button>
-          <button
-            type="button"
-            className={`${settStyles.navTab} ${activeCategory === 'support' ? settStyles.navTabActive : ''}`}
-            aria-pressed={activeCategory === 'support'}
-            onClick={() => { playTick(); setActiveCategory('support'); }}
-          >
-            💬 Support & About
-          </button>
-          <button
-            type="button"
-            className={`${settStyles.navTab} ${activeCategory === 'danger' ? settStyles.navTabActive : ''}`}
-            aria-pressed={activeCategory === 'danger'}
-            onClick={() => { playTick(); setActiveCategory('danger'); }}
-          >
-            ⚠️ Danger Zone
-          </button>
+          {[
+            { key: 'all', label: '✦ All' },
+            { key: 'account', label: '👤 Account & Security' },
+            { key: 'preferences', label: '⚙️ Preferences' },
+            { key: 'data', label: '💾 Data & Backups' },
+            { key: 'support', label: '💬 Support & About' },
+            { key: 'danger', label: '⚠️ Danger Zone' },
+          ].map(tab => (
+            <button
+              key={tab.key}
+              type="button"
+              className={`${settStyles.navTab} ${activeCategory === tab.key ? settStyles.navTabActive : ''}`}
+              aria-pressed={activeCategory === tab.key}
+              onClick={() => { playTick(); setActiveCategory(tab.key) }}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
       </div>
 
       <div className={settStyles.settingsGrid}>
-      {(activeCategory === 'all' || activeCategory === 'account') && (
-      <div className={settingsCardClass}>
-        <CardHeader
-          eyebrow="Account"
-          title="Account & security"
-          description="Update your name, confirm your email, and handle sensitive account changes in one place."
-        />
-        <StatusBanner message={accountMsg} />
-
-        <div className={`${styles.formRow} ${styles.col2}`} style={{ marginBottom: 12 }}>
-          <div className={styles.formGroup}>
-            <label>Display name</label>
-            <input value={accountForm.displayName} onChange={event => setAccountField('displayName', event.target.value)} placeholder="Your name" />
-          </div>
-          <div className={styles.formGroup}>
-            <label>Current email</label>
-            <input value={currentEmail} readOnly />
-          </div>
-        </div>
-
-        <div className={settStyles.preferenceRow} style={{ marginBottom: '1rem' }}>
-          <div>
-            <div className={settStyles.preferenceTitle}>Email verification</div>
-            <div className={settStyles.preferenceMeta}>A verified email makes recovery and account changes safer.</div>
-          </div>
-          <div className={settStyles.inlineActions}>
-            <span className={`${settStyles.statusPill} ${emailVerified ? settStyles.statusPillOk : settStyles.statusPillWarn}`}>
-              {emailVerified ? 'Verified' : 'Unverified'}
-            </span>
-            {!emailVerified && (
-              <button className={settStyles.btnExport} onClick={handleSendVerification} disabled={verifySending}>
-                {verifySending ? 'Sending...' : 'Send verification link'}
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className={settStyles.actionRow}>
-          <button className={`${styles.btnAdd} ${settStyles.inlinePrimary}`} onClick={handleSaveAccountProfile} disabled={accountSaving}>
-            {accountSaving ? 'Saving...' : 'Save display name'}
-          </button>
-        </div>
-
-        <div className={settStyles.subsection}>
-          <div className={settStyles.subsectionTitle}>Change email</div>
-          <p className={settStyles.subsectionCopy}>
-            We will verify the new address before the change goes through.
-          </p>
-          <div className={`${styles.formRow} ${styles.col2}`} style={{ marginBottom: 12 }}>
-            <div className={styles.formGroup}>
-              <label>New email</label>
-              <input type="email" placeholder="new@email.com" value={accountForm.newEmail} onChange={event => setAccountField('newEmail', event.target.value)} />
-            </div>
-            <div className={styles.formGroup}>
-              <label>Current password</label>
-              <input type="password" placeholder="Required to confirm this change" value={accountForm.password} onChange={event => setAccountField('password', event.target.value)} />
-            </div>
-          </div>
-          <button className={`${styles.btnAdd} ${settStyles.inlinePrimary}`} onClick={handleChangeEmail} disabled={accountSaving}>
-            {accountSaving ? 'Updating...' : 'Update email'}
-          </button>
-        </div>
-
-        <details className={settStyles.inlineDisclosure}>
-          <summary className={settStyles.inlineDisclosureSummary}>
-            <span>Change password</span>
-            <small>Open this only when you want to change your password.</small>
-          </summary>
-          <div className={settStyles.inlineDisclosureBody}>
-            {pwMsg.text && (
-              <div className={`${settStyles.statusBanner} ${pwMsg.ok ? settStyles.statusBannerOk : settStyles.statusBannerError}`} style={{ marginBottom: 12 }}>
-                {pwMsg.text}
-              </div>
-            )}
-            <div className={`${styles.formRow} ${styles.col3}`} style={{ marginBottom: 12 }}>
-              <div className={styles.formGroup}>
-                <label>Current password</label>
-                <input type="password" placeholder="••••••••" value={pwForm.current} onChange={event => setPwForm(current => ({ ...current, current: event.target.value }))} />
-              </div>
-              <div className={styles.formGroup}>
-                <label>New password</label>
-                <input type="password" placeholder="Min. 6 characters" value={pwForm.next} onChange={event => setPwForm(current => ({ ...current, next: event.target.value }))} />
-              </div>
-              <div className={styles.formGroup}>
-                <label>Confirm new password</label>
-                <input type="password" placeholder="••••••••" value={pwForm.confirm} onChange={event => setPwForm(current => ({ ...current, confirm: event.target.value }))} />
-              </div>
-            </div>
-            <button className={`${styles.btnAdd} ${settStyles.inlinePrimary}`} onClick={handleChangePassword} disabled={pwLoading}>
-              {pwLoading ? 'Updating...' : 'Update password'}
-            </button>
-          </div>
-        </details>
-      </div>
-      )}
-
-      {(activeCategory === 'all' || activeCategory === 'preferences') && (
-      <>
-      <div className={settingsCardClass}>
-        <CardHeader
-          eyebrow="Alerts"
-          title="Notifications"
-          description="Choose which in-app alerts Buhay can show."
-        />
-        <StatusBanner message={notifMsg} />
-
-        {NOTIFICATION_OPTIONS.map(option => (
-          <div
-            key={option.key}
-            className={settStyles.preferenceRow}
-            style={{ borderTop: '1px solid var(--border)', marginTop: 12, paddingTop: 12 }}
-          >
-            <div>
-              <div className={settStyles.preferenceTitle}>{option.title}</div>
-              <div className={settStyles.preferenceMeta}>{option.desc}</div>
-            </div>
-            <ToggleButton enabled={notificationPrefs[option.key]} onClick={() => handleNotificationToggle(option.key)} />
-          </div>
-        ))}
-      </div>
-
-      <div className={settingsCardClass}>
-        <CardHeader
-          eyebrow="Trust"
-          title="Legal & privacy"
-          description="Read the policy, review your rights, and get privacy help when you need it."
-        />
-        <StatusBanner message={legalMsg} />
-
-        <div className={settStyles.preferenceRow}>
-          <div>
-            <div className={settStyles.preferenceTitle}>Privacy Policy</div>
-            <div className={settStyles.preferenceMeta}>How Buhay stores, exports, restores, and deletes your account and app data.</div>
-          </div>
-          <Link className={settStyles.btnExportLink} to="/privacy">Open policy</Link>
-        </div>
-
-        <div className={settStyles.preferenceRow} style={{ borderTop: '1px solid var(--border)', marginTop: 12, paddingTop: 12 }}>
-          <div>
-            <div className={settStyles.preferenceTitle}>Terms of Use</div>
-            <div className={settStyles.preferenceMeta}>What Buhay provides, what it does not provide, and the responsibilities that come with using it.</div>
-          </div>
-          <Link className={settStyles.btnExportLink} to="/terms">Open terms</Link>
-        </div>
-
-        <div className={settStyles.preferenceRow} style={{ borderTop: '1px solid var(--border)', marginTop: 12, paddingTop: 12 }}>
-          <div>
-            <div className={settStyles.preferenceTitle}>Privacy contact</div>
-            <div className={settStyles.preferenceMeta}>
-              Buhay is operated by {LEGAL_OPERATOR_NAME}. Email <a className={settStyles.inlineLink} href={LEGAL_CONTACT_HREF}>{LEGAL_CONTACT_EMAIL}</a> for privacy requests, account data questions, or support.
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <a className={settStyles.btnExportLink} href={LEGAL_CONTACT_HREF}>Email</a>
-            <button className={settStyles.btnExport} onClick={handleCopyLegalEmail}>Copy email</button>
-          </div>
-        </div>
-
-        <div className={settStyles.legalNote}>
-          More account tools are below if you need them: profile changes, exports, restore, reset, and full account deletion.
-        </div>
-      </div>
-
-      <div className={settingsCardClass}>
-        <CardHeader
-          eyebrow="Currency"
-          title="Currency preference"
-          description="Choose the currency Buhay uses across your money records."
-        />
-
-        <div className={styles.formGroup} style={{ marginBottom: '1.25rem' }}>
-          <label>Currency</label>
-          <select value={profileForm.currency} onChange={event => setPF('currency', event.target.value)}>
-            {CURRENCIES.map(currency => <option key={currency.code} value={currency.code}>{currency.symbol} — {currency.label}</option>)}
-          </select>
-        </div>
-
-        {profileSaved && (
-          <div className={`${settStyles.statusBanner} ${settStyles.statusBannerOk}`}>
-            ✓ Profile saved.
-          </div>
+        {(activeCategory === 'all' || activeCategory === 'account') && (
+          <SettingsAccountSection ctx={ctx} />
         )}
 
-        <button className={`${styles.btnAdd} ${settStyles.inlinePrimary}`} onClick={handleSaveProfile}>
-          Save profile
-        </button>
-      </div>
-      </>
-      )}
-
-      {(activeCategory === 'all' || activeCategory === 'data') && (
-      <>
-      <div className={settingsWideCardClass}>
-        <CardHeader
-          eyebrow="Reports & Backup"
-          title="Financial Reports & Backups"
-          description="Generate comprehensive financial statements, download structured spreadsheets, or create portable backups."
-        />
-        <div className={settStyles.actionCluster}>
-          <button type="button" className={settStyles.btnReportPrimary} onClick={() => setShowStatementModal(true)}>
-            📄 View Financial Statement (Print / PDF)
-          </button>
-          <button type="button" className={settStyles.btnExport} onClick={exportCSV}>
-            {exportDone ? '✓ CSV Downloaded' : '📊 Download Structured CSV'}
-          </button>
-          <button type="button" className={settStyles.btnExport} onClick={exportJSON}>
-            {jsonExportDone ? '✓ JSON Saved' : '💾 Export JSON Backup'}
-          </button>
-        </div>
-
-        <div className={settStyles.subsection}>
-          <div className={settStyles.subsectionTitle}>Restore backup</div>
-          <p className={settStyles.subsectionCopy}>
-            Upload a Buhay JSON backup, review it, then merge it with current data or replace current data.
-          </p>
-          <StatusBanner message={restoreMsg} />
-          <input
-            ref={restoreInputRef}
-            type="file"
-            accept="application/json,.json"
-            onChange={handleRestoreFile}
-            style={{ display: 'none' }}
-          />
-
-          <div className={settStyles.preferenceRow}>
-            <div>
-              <div className={settStyles.preferenceTitle}>Backup file</div>
-              <div className={settStyles.preferenceMeta}>Use a JSON backup exported from Buhay.</div>
-            </div>
-            <button className={settStyles.btnExport} onClick={() => restoreInputRef.current?.click()}>
-              Upload JSON backup
-            </button>
-          </div>
-
-          {restorePreview && (
-            <>
-              <div className={settStyles.restoreLoadedCard}>
-                <div className={settStyles.restoreLoadedLabel}>Loaded backup</div>
-                <div className={settStyles.restoreLoadedName}>{restorePreview.fileName}</div>
-                {restoreExportedAt && (
-                  <div className={settStyles.restoreLoadedMeta}>
-                    Exported {restoreExportedAt}
-                  </div>
-                )}
-              </div>
-
-              <div className={settStyles.restoreModeRow}>
-                <ModeButton active={restoreMode === 'merge'} onClick={() => setRestoreMode('merge')}>
-                  Merge with current data
-                </ModeButton>
-                <ModeButton active={restoreMode === 'replace'} onClick={() => setRestoreMode('replace')}>
-                  Replace current data
-                </ModeButton>
-              </div>
-
-              <div className={settStyles.summaryGrid} style={{ marginTop: 12 }}>
-                {restorePreview.summary.map(item => (
-                  <div key={item.key} className={settStyles.summaryItem}>
-                    <div className={settStyles.summaryVal}>{item.count}</div>
-                    <div className={settStyles.summaryLabel}>{item.label}</div>
-                  </div>
-                ))}
-              </div>
-
-              <div className={settStyles.actionRow} style={{ marginTop: 12 }}>
-                <button className={`${styles.btnAdd} ${settStyles.inlinePrimary}`} onClick={handleRestoreBackup} disabled={restoreLoading}>
-                  {restoreLoading ? 'Restoring...' : restoreMode === 'replace' ? 'Restore and replace' : 'Restore and merge'}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-        <details className={settStyles.inlineDisclosure}>
-          <summary className={settStyles.inlineDisclosureSummary}>
-            <span>View stored data</span>
-            <small>See what is currently saved in this account.</small>
-          </summary>
-          <div className={settStyles.inlineDisclosureBody}>
-            <div className={settStyles.summaryGrid}>
-              <div className={settStyles.summaryItem}><div className={settStyles.summaryVal}>{data.income.length}</div><div className={settStyles.summaryLabel}>Income entries</div></div>
-              <div className={settStyles.summaryItem}><div className={settStyles.summaryVal}>{data.expenses.length}</div><div className={settStyles.summaryLabel}>Expenses</div></div>
-              <div className={settStyles.summaryItem}><div className={settStyles.summaryVal}>{data.bills.length}</div><div className={settStyles.summaryLabel}>Bills</div></div>
-              <div className={settStyles.summaryItem}><div className={settStyles.summaryVal}>{data.goals.length}</div><div className={settStyles.summaryLabel}>Savings goals</div></div>
-              <div className={settStyles.summaryItem}><div className={settStyles.summaryVal}>{data.accounts.length}</div><div className={settStyles.summaryLabel}>Accounts</div></div>
-              <div className={settStyles.summaryItem}><div className={settStyles.summaryVal}>{data.budgets.length}</div><div className={settStyles.summaryLabel}>Budgets</div></div>
-              <div className={settStyles.summaryItem}><div className={settStyles.summaryVal}>{(data.transfers || []).length}</div><div className={settStyles.summaryLabel}>Transfers</div></div>
-              <div className={settStyles.summaryItem}><div className={settStyles.summaryVal} style={{ color: 'var(--accent)' }}>{money(savingsTotal)}</div><div className={settStyles.summaryLabel}>Total saved</div></div>
-              <div className={settStyles.summaryItem}><div className={settStyles.summaryVal}>{totalTx}</div><div className={settStyles.summaryLabel}>Total transactions</div></div>
-            </div>
-          </div>
-        </details>
-      </div>
-
-      <DisclosureCard
-        className={settingsWideCardClass}
-        eyebrow="Optional"
-        title="Savings goals"
-        description="Savings goals still live here if you want them, but they stay secondary to account, privacy, and recovery."
-      >
-        <div className={settStyles.goalComposer}>
-          <div className={`${styles.formRow} ${styles.col2}`} style={{ marginBottom: 8 }}>
-            <div className={styles.formGroup}><label>Goal name</label><input placeholder="e.g. Emergency fund" value={goalForm.name} onChange={event => setGoalForm(current => ({ ...current, name: event.target.value }))} /></div>
-            <div className={styles.formGroup}><label>Target ({s})</label><input type="number" min="0" placeholder="0.00" value={goalForm.target} onChange={event => setGoalForm(current => ({ ...current, target: event.target.value }))} /></div>
-          </div>
-          <div className={`${styles.formRow} ${styles.col2}`} style={{ marginBottom: 12 }}>
-            <div className={styles.formGroup}><label>Already saved ({s})</label><input type="number" min="0" placeholder="0.00" value={goalForm.current} onChange={event => setGoalForm(current => ({ ...current, current: event.target.value }))} /></div>
-            <div className={styles.formGroup}>
-              <div className={styles.fieldLabelRow}>
-                <label htmlFor="settings-goal-date">Target date</label>
-                <span className={styles.fieldLabelNote}>Optional</span>
-              </div>
-              <div className={styles.dateFieldWrap}>
-                <div className={`${styles.dateFieldDisplay} ${!goalDateSelected ? styles.dateFieldPlaceholder : ''}`}>
-                  {formatDisplayDate(goalForm.date)}
-                </div>
-                <input
-                  id="settings-goal-date"
-                  type="date"
-                  className={styles.dateFieldNative}
-                  value={goalForm.date}
-                  onChange={event => setGoalForm(current => ({ ...current, date: event.target.value }))}
-                />
-              </div>
-            </div>
-          </div>
-          <button className={`${styles.btnAdd} ${settStyles.inlinePrimary}`} onClick={handleAddGoal}>
-            Save goal
-          </button>
-        </div>
-
-        {data.goals.map(goal => {
-          const pct = Math.min(100, Math.round(((goal.current || 0) / (goal.target || 1)) * 100))
-          return (
-            <div key={goal._id} className={settStyles.goalItemCard}>
-              <div className={settStyles.goalItemHeader}>
-                <div>
-                  <div className={styles.goalName}>{goal.name}</div>
-                  <div className={settStyles.goalItemMeta}>
-                    <span>{pct}% complete</span>
-                    {goal.date && <span className={styles.goalDateChip}>Target {formatDisplayDate(goal.date)}</span>}
-                  </div>
-                </div>
-                <button className={styles.delBtn} onClick={() => handleDelGoal(goal._id)}>✕</button>
-              </div>
-              <div className={styles.progressTrack}>
-                <div className={styles.progressFill} style={{ width: `${pct}%`, background: pct >= 100 ? 'var(--accent)' : 'var(--blue)' }} />
-              </div>
-              <div className={styles.goalMeta}>
-                <div className={styles.goalMetaPrimary}>
-                  <span className={styles.goalSaved}>{money(goal.current || 0)} saved</span>
-                  <span>of {money(goal.target)}</span>
-                </div>
-              </div>
-              <div className={settStyles.goalContributionRow}>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder={`Add amount (${s})`}
-                  value={contribs[goal._id] || ''}
-                  onChange={event => setContribs(current => ({ ...current, [goal._id]: event.target.value }))}
-                  className={settStyles.goalContributionInput}
-                />
-                <button className={settStyles.btnExport} onClick={() => handleGoalContrib(goal)}>+ Add</button>
-              </div>
-            </div>
-          )
-        })}
-        {!data.goals.length && <div className={settStyles.emptyCopy} style={{ marginTop: 8 }}>No savings goals yet. Add one here when you are ready.</div>}
-      </DisclosureCard>
-      </>
-      )}
-
-      {(activeCategory === 'all' || activeCategory === 'support') && (
-      <DisclosureCard
-        className={settingsWideCardClass}
-        eyebrow="Support"
-        title="Feedback, support, and app details"
-        description="These extras stay here without taking over the main settings flow."
-      >
-        {feedbackSaved && <div className={settStyles.feedbackSaved}>{feedbackSaved}</div>}
-
-        <div className={settStyles.subsection}>
-          <div className={settStyles.subsectionTitle}>Feedback</div>
-          <p className={settStyles.subsectionCopy}>Share ideas, report issues, rate the app, or leave a testimonial if you want to support the landing page.</p>
-          <div className={settStyles.feedbackGrid}>
-            <button type="button" className={settStyles.feedbackAction} onClick={() => openFeedback('feedback')}>
-              <div className={settStyles.feedbackIconWrap}>💡</div>
-              <div className={settStyles.feedbackTextWrap}>
-                <strong>Send Feedback</strong>
-                <span>Suggestions and product ideas</span>
-              </div>
-            </button>
-            <button type="button" className={settStyles.feedbackAction} onClick={() => openFeedback('bug')}>
-              <div className={settStyles.feedbackIconWrap}>🐛</div>
-              <div className={settStyles.feedbackTextWrap}>
-                <strong>Report a Bug</strong>
-                <span>Report an issue or glitch</span>
-              </div>
-            </button>
-            <button type="button" className={settStyles.feedbackAction} onClick={() => openFeedback('rating')}>
-              <div className={settStyles.feedbackIconWrap}>⭐</div>
-              <div className={settStyles.feedbackTextWrap}>
-                <strong>Rate Buhay</strong>
-                <span>1–5 stars stored in your account</span>
-              </div>
-            </button>
-            <button type="button" className={settStyles.feedbackAction} onClick={() => openFeedback('testimonial')}>
-              <div className={settStyles.feedbackIconWrap}>💬</div>
-              <div className={settStyles.feedbackTextWrap}>
-                <strong>Share a Testimonial</strong>
-                <span>Words of support for the landing page</span>
-              </div>
-            </button>
-          </div>
-        </div>
-
-        <div className={settStyles.subsection}>
-          <div className={settStyles.subsectionTitle}>About Buhay</div>
-          <details className={settStyles.inlineDisclosure}>
-            <summary className={settStyles.inlineDisclosureSummary}>
-              <span>View app details</span>
-              <small>Version, brand, and the account you are using.</small>
-            </summary>
-            <div className={settStyles.inlineDisclosureBody}>
-              <div className={settStyles.aboutBlock}>
-                <div className={settStyles.aboutLogo}>Buhay</div>
-                <div className={settStyles.aboutTagline}>Bawat araw, mas malinaw.</div>
-                <div className={settStyles.aboutMeta}>Version {VERSION}</div>
-                <div className={settStyles.aboutDesc}>
-                  A private, calm personal finance and cashflow cockpit built with clarity and warmth. Master your accounts, forecast daily balances, crush debt, and reach your savings goals.
-                </div>
-                <div className={settStyles.aboutUser}>Logged in as <strong>{currentDisplayName || user.email}</strong></div>
-              </div>
-            </div>
-          </details>
-        </div>
-
-        <div className={settStyles.subsection}>
-          <div className={settStyles.subsectionTitle}>Support Buhay</div>
-          <details className={settStyles.inlineDisclosure}>
-            <summary className={settStyles.inlineDisclosureSummary}>
-              <span>View support options</span>
-              <small>Optional tip & crypto options to fuel development.</small>
-            </summary>
-            <div className={settStyles.inlineDisclosureBody}>
-              <p className={settStyles.subsectionCopy}>If Buhay helps your daily workflow, you can support development with a coffee or crypto tip below.</p>
-              <StatusBanner message={donationMsg} />
-              <div className={settStyles.donateGrid}>
-                {DONATION_WALLETS.map(wallet => (
-                  <div key={wallet.key} className={settStyles.donateCard}>
-                    <div className={settStyles.donateTop}>
-                      <div>
-                        <div className={settStyles.donateTitle}>{wallet.title}</div>
-                        <div className={settStyles.donateMeta}>{wallet.shortTitle} wallet</div>
-                      </div>
-                      <button className={settStyles.btnExport} onClick={() => handleCopyWallet(wallet.title, wallet.address)}>
-                        Copy
-                      </button>
-                    </div>
-                    <div className={settStyles.donateAddress}>{wallet.address}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </details>
-        </div>
-      </DisclosureCard>
-      )}
-
-      {(activeCategory === 'all' || activeCategory === 'danger') && (
-      <>
-      <div className={settingsDangerCardClass}>
-        <CardHeader
-          eyebrow="Danger zone"
-          title="Reset all financial records"
-          description="This permanently deletes your transactions, receipts, accounts, bills, budgets, and savings goals. Your account login stays active."
-          badge="Irreversible"
-        />
-        {resetDone && (
-          <div className={`${settStyles.statusBanner} ${settStyles.statusBannerOk}`}>
-            ✓ Financial records have been reset successfully.
-          </div>
+        {(activeCategory === 'all' || activeCategory === 'preferences') && (
+          <>
+            <SettingsPreferencesSection ctx={ctx} />
+            <SettingsPrivacySection ctx={ctx} />
+          </>
         )}
-        <button className={`${settStyles.btnReset} ${settStyles.btnResetWide}`} onClick={handleReset} disabled={resetting}>
-          {resetting ? 'Resetting...' : 'Reset all financial data'}
-        </button>
-      </div>
 
-      <div className={settingsDangerCardClass}>
-        <CardHeader
-          eyebrow="Danger zone"
-          title="Delete account and all data"
-          description="This permanently removes your Buhay account, saved profile, app records, and feedback."
-          badge="Irreversible"
-        />
-        <StatusBanner message={deleteAccountMsg} />
-        <div className={`${styles.formRow} ${styles.col2}`} style={{ marginBottom: 12 }}>
-          <div className={styles.formGroup}>
-            <label>Current password</label>
-            <input
-              type="password"
-              placeholder="Required to delete your account"
-              value={deleteAccountForm.password}
-              onChange={event => setDeleteAccountForm(current => ({ ...current, password: event.target.value }))}
-            />
-          </div>
-          <div className={styles.formGroup}>
-            <label>Type DELETE to confirm</label>
-            <input
-              type="text"
-              placeholder="DELETE"
-              value={deleteAccountForm.confirmText}
-              onChange={event => setDeleteAccountForm(current => ({ ...current, confirmText: event.target.value }))}
-            />
-          </div>
-        </div>
-        <button className={`${settStyles.btnReset} ${settStyles.btnResetWide}`} onClick={handleDeleteAccount} disabled={deleteAccountLoading}>
-          {deleteAccountLoading ? 'Deleting account...' : 'Delete account and all data'}
-        </button>
-      </div>
-      </>
-      )}
+        {(activeCategory === 'all' || activeCategory === 'data') && (
+          <SettingsDataSection ctx={ctx} />
+        )}
 
-      <div className={settingsWideCardClass}>
-        <button
-          className={settStyles.logoutButton}
-          onClick={async () => {
-            const { signOut } = await import('firebase/auth')
-            const { auth: authRef } = await import('../lib/firebase')
-            await signOut(authRef)
-          }}
-        >
-          Log out
-        </button>
-      </div>
+        {(activeCategory === 'all' || activeCategory === 'danger') && (
+          <SettingsDangerSection ctx={ctx} />
+        )}
+
+        {(activeCategory === 'all' || activeCategory === 'support') && (
+          <SettingsAboutFooter ctx={ctx} />
+        )}
       </div>
 
       {feedbackModal && typeof document !== 'undefined' && createPortal(
