@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ModalShell from '../components/ui/ModalShell'
 import { fsAdd, fsDel, fsUpdate, fsTransferGoal } from '../lib/firestore'
-import { confirmDeleteApp, notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { displayValue, fmt, formatDisplayDate, maskMoney, playTick, today } from '../lib/utils'
 import { safeScrollIntoView } from '../lib/ui'
 import styles from './Page.module.css'
@@ -28,6 +28,7 @@ export default function Savings({
   onActionHandled = () => {},
   hideHeader = false,
 }) {
+  const { confirmDeleteApp, notifyApp } = createAccountFeedback(user?.uid)
   const s = symbol || '₱'
   const accounts = Array.isArray(data.accounts) ? data.accounts.filter(Boolean) : []
   const bankAccounts = accounts.filter(acc => acc && acc.type !== 'Credit Card')

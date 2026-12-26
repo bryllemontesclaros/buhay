@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { fsCompleteOnboarding } from '../lib/firestore'
-import { notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { CURRENCIES, fmt, today } from '../lib/utils'
 import { buildOnboardingBaseline } from '../lib/onboardingBaseline'
 import styles from './Onboarding.module.css'
@@ -37,6 +37,7 @@ function createDefaultAccount(id, name, type, color, balance = '') {
 }
 
 export default function Onboarding({ user, onComplete }) {
+  const { notifyApp } = createAccountFeedback(user?.uid)
   const [step, setStep] = useState(0)
   const [currency, setCurrency] = useState('PHP')
   const [accounts, setAccounts] = useState([])

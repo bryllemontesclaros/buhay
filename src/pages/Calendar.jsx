@@ -17,7 +17,7 @@ import {
 } from '../lib/finance'
 import { fsAddTransaction, fsClearDailyBalanceOverrideAudited, fsClearMonthStartBalance, fsDeleteTransaction, fsDeleteTransfer, fsSetDailyBalanceOverrideAudited, fsSetTransactionPaymentStatus, fsUpdate, fsUpdateTransaction, fsTransferAccounts } from '../lib/firestore'
 import { applyBalanceOverridesToForecast, getTransactionImpact } from '../lib/forecast'
-import { confirmApp, notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import {
   formatRecurringDateLabel,
   getRecurringActionKey,
@@ -129,6 +129,7 @@ function hasLoggedRecurringCycle(entries = [], tx = {}) {
 }
 
 export default function Calendar({ user, data, profile = {}, symbol, privacyMode = false, onTogglePrivacy = () => {}, onSelectedDateChange, onPayBill }) {
+  const { confirmApp, notifyApp } = createAccountFeedback(user?.uid)
   const s = symbol || '₱'
   const now = new Date()
   const currentYear = now.getFullYear()
@@ -1626,15 +1627,29 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   }
 
   async function handleGoalUpdate(goal) {
-    const value = parseFloat(goalInput)
-    if (Number.isNaN(value)) return
-    if (value < 0) {
-      notifyApp({ title: 'Check saved amount', message: 'Savings progress cannot be below zero.', tone: 'warning' })
+    const value = Number(goalInput)
+    if (!String(goalInput).trim() || !Number.isFinite(value) || value < 0) {
+      notifyApp({ title: 'Check saved amount', message: 'Enter a valid savings amount of zero or more.', tone: 'warning' })
       return
     }
-    await fsUpdate(user.uid, 'goals', goal._id, { current: Math.min(goal.target, value) })
-    setEditGoalId(null)
-    setGoalInput('')
+    const target = Number(goal.target)
+    if (!Number.isFinite(target) || target < 0) {
+      notifyApp({ title: 'Check goal target', message: 'Review the goal target in Savings before updating its progress.', tone: 'warning' })
+      return
+    }
+    const next = Math.min(target, value)
+    const pocketBalance = Number(goal.pocketBalance) || 0
+    if (next < pocketBalance) {
+      notifyApp({ title: 'Move money out first', message: 'Current saved cannot be less than money moved from an account. Transfer money out or adjust the goal target in Savings first.', tone: 'warning' })
+      return
+    }
+    try {
+      await fsUpdate(user.uid, 'goals', goal._id, { current: next })
+      setEditGoalId(null)
+      setGoalInput('')
+    } catch {
+      notifyApp({ title: 'Save failed', message: 'Could not update your savings progress. Please try again.', tone: 'error' })
+    }
   }
 
   const selectedIncome = selected ? allIncome.filter(tx => normalizeDate(tx.date) === selected) : []
@@ -2433,7 +2448,9 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                           <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                             <input
                               type="number"
-                              min="0"
+                              min={Math.max(0, Number(goal.pocketBalance) || 0)}
+                              step="any"
+                              aria-label="Updated saved total"
                               value={goalInput}
                               onChange={event => setGoalInput(event.target.value)}
                               placeholder="Updated saved total"

@@ -271,7 +271,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
       const transactionId = getComposerSubmitId(submitAttemptRef, [user.uid, col], payload, createOfflineTransactionId)
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        if (!enqueueOfflineTransaction(user.uid, col, payload, transactionId)) {
+        if (!(await enqueueOfflineTransaction(user.uid, col, payload, transactionId))) {
           throw new Error('Could not save this entry offline. Please try again when connected.')
         }
       } else {
@@ -279,8 +279,8 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
           await fsAddTransaction(user.uid, col, payload, accounts, transactionId)
         } catch (err) {
           if (!isRetryableNetworkError(err)) throw err
-          console.error('Network failed while saving transaction. Queueing offline:', err)
-          if (!enqueueOfflineTransaction(user.uid, col, payload, transactionId)) {
+          console.warn('Network failed while saving a transaction; offering offline storage.')
+          if (!(await enqueueOfflineTransaction(user.uid, col, payload, transactionId))) {
             throw new Error('The connection failed and this entry could not be saved offline.')
           }
         }

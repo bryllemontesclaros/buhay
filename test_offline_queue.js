@@ -47,7 +47,7 @@ test('delayed sync drains newly added same-UID IDs and preserves failed and othe
   assert.equal(await processing, 2)
   assert.deepEqual(attempts, [['a', 'old'], ['a', 'failed'], ['a', 'new'], ['a', 'new-failed']])
   assert.deepEqual(getQueueEntries(storage).map(x => x.transactionId), ['failed', 'other', 'other-new', 'new-failed'])
-  assert.equal(storage.getItem(LEGACY_QUEUE_KEY), null)
+  assert.deepEqual(JSON.parse(storage.getItem(LEGACY_QUEUE_KEY)).map(item => item.uid), ['b'])
 })
 
 test('simultaneous sync for separate users never replaces the other queue', async () => {

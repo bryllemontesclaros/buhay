@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import ModalShell from '../components/ui/ModalShell'
 import { fsAdd, fsDel } from '../lib/firestore'
-import { notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { isUnpaidBillBackedExpense } from '../lib/bills'
 import { adaptLegacyFinanceData } from '../lib/ledgerAdapter'
 import { getProjectedLedgerForMonth } from '../lib/projectedLedger'
@@ -13,6 +13,7 @@ import SwipeableCard from '../components/SwipeableCard'
 const BUDGET_PRESETS = [10000, 15000, 20000, 30000, 50000]
 
 export default function Budget({ user, data, profile = {}, symbol, privacyMode = false, hideHeader = false }) {
+  const { notifyApp } = createAccountFeedback(user?.uid)
   const s = symbol || '₱'
   const now = new Date()
   const [viewMonth, setViewMonth] = useState(now.getMonth())

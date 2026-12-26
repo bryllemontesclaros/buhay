@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { getProjectedLedger } from './src/lib/projectedLedger.js'
 import { getBuhayTotalAssets, getCalendarCashBalance } from './src/lib/finance.js'
-import { getBillOccurrencesForMonth, getBillPeriodKey } from './src/lib/bills.js'
+import { getBillDueDate, getBillOccurrencesForMonth, getBillPeriodInfo, getBillPeriodKey, getVirtualBills, parseBillDueDay } from './src/lib/bills.js'
 import { getRecurringDates } from './src/lib/recurrence.js'
 
 const sourceExpense = {
@@ -204,3 +204,24 @@ assert.deepEqual(
 )
 
 console.log('Projected ledger checks passed')
+
+// Sunday is a valid weekly due day (numeric or legacy string), never Monday.
+const sundayBill = { due: 0, freq: 'weekly' }
+assert.equal(parseBillDueDay(0, 'weekly'), 0)
+assert.equal(parseBillDueDay('0', 'bi-weekly'), 0)
+assert.equal(parseBillDueDay('', 'weekly'), null)
+assert.equal(parseBillDueDay(null, 'weekly'), null)
+assert.equal(parseBillDueDay('7', 'weekly'), null)
+assert.equal(parseBillDueDay(0, 'monthly'), null)
+assert.equal(parseBillDueDay('31', 'monthly'), 31)
+assert.equal(getBillDueDate(sundayBill, '2026-12-29'), '2026-12-27')
+assert.equal(getBillPeriodKey(sundayBill, '2026-12-29'), 'weekly_2026-12-27')
+assert.deepEqual(getBillOccurrencesForMonth(sundayBill, 2026, 11), ['2026-12-06', '2026-12-13', '2026-12-20', '2026-12-27'])
+assert.deepEqual(getBillOccurrencesForMonth({ due: '0', freq: 'bi-weekly' }, 2026, 11), ['2026-12-06', '2026-12-20'])
+assert.equal(getBillDueDate({ due: 31, freq: 'monthly' }, '2027-02-20'), '2027-02-28')
+assert.deepEqual(getBillOccurrencesForMonth({ due: 15, freq: 'weekly' }, 2026, 11), [])
+assert.equal(getBillDueDate({ due: 15, freq: 'weekly' }, '2026-12-29'), '')
+assert.match(getBillPeriodInfo({ due: 15, freq: 'weekly' }, '2026-12-29').label, /review bill/)
+const legacyWeekly = getVirtualBills({ expenses: [{ _id: 'weekly', desc: 'Legacy weekly bill', isBill: true, recur: 'weekly', date: '2026-12-27', amount: 20 }] })
+assert.equal(legacyWeekly[0].due, 0)
+console.log('Weekly Sunday and monthly due-day regression cases passed.')

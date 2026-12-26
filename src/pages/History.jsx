@@ -17,7 +17,7 @@ import {
   sanitizeTransactionCategory,
   sanitizeTransactionSubcategory,
 } from '../lib/transactionOptions'
-import { confirmApp, confirmDeleteApp, notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { formatRecurringDateLabel, isRecurringRecordedOffDueDate } from '../lib/recurrence'
 import { displayValue, fmt, formatDisplayDate, getMonthKey, maskMoney, RECUR_OPTIONS, today, validateAmount } from '../lib/utils'
 import { getBillingCycleOptions } from '../lib/billingCycles'
@@ -36,6 +36,7 @@ function getTransactionMark(type) {
 }
 
 export default function History({ user, data, symbol, privacyMode = false, hideHeader = false }) {
+  const { confirmApp, confirmDeleteApp, notifyApp } = createAccountFeedback(user?.uid)
   const s = symbol || '₱'
   const [search, setSearch] = useState('')
   const [filterType, setFilterType] = useState('All types')

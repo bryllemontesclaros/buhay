@@ -1,14 +1,56 @@
-import { notifyApp } from './appFeedback'
+import { createAccountFeedback } from './appFeedback'
+import { auth } from './firebase'
 import { fsAddTransaction } from './firestore'
-import { enqueueQueueEntry, getQueueEntries, syncQueueEntries } from './offlineQueueCore'
+import {
+  enqueueQueueEntry, getQueueEntries, syncQueueEntries, isQueueStorageTrusted,
+  setQueueStorageTrust, getQueueGeneration, setQueueGeneration, getQueueHold,
+  setQueueHold, countPendingQueueEntries, purgeUserQueue,
+} from './offlineQueueCore'
 
 const QUEUE_LOCK = 'buhay-offline-mutations'
+const DESTRUCTIVE_HOLD = 'destructive-incomplete'
+const processingQueues = new Map()
+const lifecycleUsers = new Set()
 
-export function getOfflineQueue() {
+function currentUserIs(uid) {
+  return Boolean(uid && auth.currentUser?.uid === uid)
+}
+
+function requireCurrentUser(uid) {
+  if (!currentUserIs(uid)) throw new Error('The signed-in account changed. Return to the correct account and try again.')
+}
+
+function isOnline() {
+  return typeof navigator === 'undefined' || navigator.onLine !== false
+}
+
+function queueChanged() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('buhay:offline-queue-changed'))
+}
+
+function changeGeneration(uid) {
+  setQueueGeneration(localStorage, uid, createOfflineTransactionId())
+}
+
+export function getOfflineQueue(uid = auth.currentUser?.uid) {
+  if (!currentUserIs(uid)) return []
   try {
-    return getQueueEntries(localStorage)
+    return getQueueEntries(localStorage, uid)
   } catch {
     return []
+  }
+}
+
+export function getOfflineDeviceStatus(uid) {
+  if (!currentUserIs(uid)) return { trusted: false, count: 0, unknown: false, held: false }
+  try {
+    return {
+      trusted: isQueueStorageTrusted(localStorage, uid),
+      held: Boolean(getQueueHold(localStorage, uid)),
+      ...countPendingQueueEntries(localStorage, uid),
+    }
+  } catch {
+    return { trusted: false, count: 0, unknown: true, held: false }
   }
 }
 
@@ -16,60 +58,84 @@ export function createOfflineTransactionId() {
   return `tx_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`
 }
 
-export function enqueueOfflineTransaction(uid, col, data, transactionId = createOfflineTransactionId()) {
-  const item = {
-    id: `offline_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    transactionId,
-    uid,
-    col,
-    data,
-    queuedAt: Date.now(),
-  }
-  let result
-  try {
-    result = enqueueQueueEntry(localStorage, item)
-  } catch {
-    result = false
-  }
-  if (!result) {
-    notifyApp({ title: 'Could not save offline', message: 'Your browser could not store this transaction locally. Please try again when connected.', tone: 'error' })
-    return false
-  }
-  if (result !== true) {
-    notifyApp({
-      title: 'Saved Offline 📡',
-      message: 'Your transaction was saved locally and will auto-sync when online.',
-      tone: 'info',
-    })
-  }
-  return result
-}
-
-const processingQueues = new Map()
-
 async function withQueueLock(fn) {
   const locks = typeof navigator !== 'undefined' ? navigator.locks : null
-  if (!locks?.request) return fn()
+  if (!locks?.request) return fn(false)
   let started = false
   try {
     return await locks.request(QUEUE_LOCK, () => {
       started = true
-      return fn()
+      return fn(true)
     })
   } catch (error) {
-    // Some browser contexts expose Web Locks but disallow their use. Keep
-    // per-item storage and the backend's stable transaction ID as the fallback.
     if (started) throw error
-    return fn()
+    // Legacy queues can still sync, but new sensitive offline persistence is
+    // disabled when the browser cannot establish cross-tab coordination.
+    return fn(false)
   }
 }
 
-export async function processOfflineQueue(uid, accounts = []) {
-  if (!uid) return
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return
-  if (processingQueues.has(uid)) return processingQueues.get(uid)
+export async function enqueueOfflineTransaction(uid, col, data, transactionId = createOfflineTransactionId()) {
+  const { confirmApp, notifyApp } = createAccountFeedback(uid)
+  requireCurrentUser(uid)
+  if (lifecycleUsers.has(uid)) throw new Error('Account cleanup is in progress. Your entry has not been saved.')
+  if (getQueueHold(localStorage, uid)) throw new Error('Offline saving is paused after an incomplete cleanup. Review Offline device privacy in Settings.')
+  if (typeof navigator === 'undefined' || !navigator.locks?.request) {
+    throw new Error('This browser cannot safely coordinate offline saving. Your entry is still in this form; retry online.')
+  }
+  const generation = getQueueGeneration(localStorage, uid)
+  let consent = false
+  if (!isQueueStorageTrusted(localStorage, uid)) {
+    consent = await confirmApp({
+      title: 'Save offline on this trusted device?',
+      message: 'Buhay can keep this and future unsynced transactions (including amounts and descriptions) in this browser until they sync. They are not encrypted by Buhay, and anyone with access to this browser may be able to read them. Do not enable this on a shared or public device. If you cancel, your entry stays in the form so you can retry online.',
+      confirmLabel: 'Trust this device and save',
+      cancelLabel: 'Keep entry unsaved',
+      tone: 'warning',
+    })
+    if (!consent) throw new Error('Your entry was not stored offline. Retry when connected, or choose to save on a trusted device.')
+  }
 
-  const processing = Promise.resolve().then(() => withQueueLock(() => processQueueForUser(uid, accounts)))
+  return withQueueLock(async locked => {
+    requireCurrentUser(uid)
+    if (!locked) throw new Error('Could not establish safe offline coordination in this browser. Retry online.')
+    if (lifecycleUsers.has(uid) || getQueueHold(localStorage, uid) || getQueueGeneration(localStorage, uid) !== generation) {
+      throw new Error('The device or account state changed before this entry could be saved. Review it and try again.')
+    }
+    if (!isQueueStorageTrusted(localStorage, uid)) {
+      if (!consent) throw new Error('Offline saving was disabled on this device. Your entry has not been saved.')
+      setQueueStorageTrust(localStorage, uid, true)
+    }
+    const item = {
+      id: `offline_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      transactionId, uid, col, data, queuedAt: Date.now(),
+    }
+    let result
+    try {
+      result = enqueueQueueEntry(localStorage, item)
+    } catch {
+      result = false
+    }
+    if (!result) {
+      throw new Error('Your browser could not store this transaction locally. Your entry is still in the form; retry online.')
+    }
+    if (result !== true) {
+      notifyApp({
+        title: 'Saved on this device',
+        message: 'Your transaction will sync when online. Until then, it remains in this browser.',
+        tone: 'info',
+      })
+    }
+    queueChanged()
+    return result
+  })
+}
+
+export async function processOfflineQueue(uid, accounts = []) {
+  if (!currentUserIs(uid) || !isOnline() || lifecycleUsers.has(uid)) return
+  if (processingQueues.has(uid)) return processingQueues.get(uid)
+  const feedback = createAccountFeedback(uid)
+  const processing = Promise.resolve().then(() => withQueueLock(() => processQueueForUser(uid, accounts, { feedback })))
   processingQueues.set(uid, processing)
   try {
     return await processing
@@ -78,24 +144,183 @@ export async function processOfflineQueue(uid, accounts = []) {
   }
 }
 
-async function processQueueForUser(uid, accounts) {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return
+async function processQueueForUser(uid, accounts, { forLogout = false, feedback = createAccountFeedback(uid) } = {}) {
+  const { notifyApp } = feedback
   let syncedCount
   try {
+    const shouldSync = () => currentUserIs(uid) && isOnline()
+      && (forLogout || !lifecycleUsers.has(uid)) && !getQueueHold(localStorage, uid)
+    if (!shouldSync()) return
     syncedCount = await syncQueueEntries(localStorage, uid, accounts, fsAddTransaction, {
+      shouldSync,
       onSyncError: () => console.warn('An offline transaction could not sync; it remains queued.'),
-      onStorageError: () => console.warn('Offline queue storage could not be updated; unsynced items will be retried.'),
+      onStorageError: () => console.warn('Offline queue storage could not be updated; pending items will be retried.'),
     })
   } catch {
     console.warn('Could not read the offline transaction queue.')
     return
   }
-
-  if (syncedCount > 0) {
+  queueChanged()
+  if (syncedCount > 0 && currentUserIs(uid)) {
     notifyApp({
-      title: 'Back Online! ⚡',
+      title: 'Offline transactions synchronized',
       message: `Synced ${syncedCount} offline transaction(s) to Buhay.`,
       tone: 'success',
     })
+  }
+}
+
+// Explicit sign-out is a privacy boundary. Keep pending records unless their
+// writes are confirmed or the signed-in user explicitly chooses to discard them.
+export async function withOfflineQueueLogout(uid, accounts = [], signOutAction) {
+  const { confirmApp, notifyApp } = createAccountFeedback(uid)
+  if (!currentUserIs(uid) || lifecycleUsers.has(uid)) return false
+  lifecycleUsers.add(uid)
+  try {
+    return await withQueueLock(async locked => {
+      if (!locked) await processingQueues.get(uid)
+      requireCurrentUser(uid)
+
+      let cleanupError = false
+      try {
+        // A prior failed destructive action may have removed cloud data. Never
+        // automatically replay its retained queue even during sign-out.
+        const held = Boolean(getQueueHold(localStorage, uid))
+        if (!held) await processQueueForUser(uid, accounts, { forLogout: true, feedback: { notifyApp } })
+        const { count, unknown } = countPendingQueueEntries(localStorage, uid)
+        if (count || unknown) {
+          const discard = await confirmApp({
+            title: 'Offline records may be unsynced',
+            message: `${count ? count + ' pending record(s) remain in this browser. ' : ''}${held ? 'Sync is paused after an incomplete account cleanup. ' : ''}${unknown ? 'Some older local data has unknown ownership; it will not be removed. ' : ''}Logging out now discards this account’s remaining identifiable local records, including entries that may never have reached Buhay. Cancel to keep them.${locked ? '' : ' A write already running in another tab may still finish.'}`,
+            confirmLabel: 'Discard my pending records and log out',
+            cancelLabel: 'Cancel logout',
+            tone: 'danger',
+          })
+          if (!discard) return false
+        }
+        requireCurrentUser(uid)
+        changeGeneration(uid)
+        purgeUserQueue(localStorage, uid)
+      } catch (error) {
+        if (!currentUserIs(uid)) throw error
+        cleanupError = true
+      }
+      if (cleanupError) {
+        // Do not trap someone in a signed-in session if browser storage is
+        // unreadable. Logging out despite incomplete cleanup is explicit.
+        const proceed = await confirmApp({
+          title: 'Local cleanup could not finish',
+          message: 'Buhay could not safely check or clear all offline records in this browser. You may log out now, but remaining local records may still be readable on this device. Cancel to keep the session and try again.',
+          confirmLabel: 'Log out despite incomplete cleanup',
+          cancelLabel: 'Cancel logout',
+          tone: 'danger',
+        })
+        if (!proceed) return false
+      }
+      requireCurrentUser(uid)
+      await signOutAction()
+      return true
+    })
+  } catch {
+    notifyApp({ title: 'Could not log out', message: 'The account may have changed or the sign-out request failed. Please try again.', tone: 'error' })
+    return false
+  } finally {
+    lifecycleUsers.delete(uid)
+    queueChanged()
+  }
+}
+
+// Reset/delete must wait for queue synchronization, then hold the shared lock
+// throughout the confirmed cloud action and scoped purge. A failed operation
+// retains pending entries and pauses their replay until the user reviews them.
+export async function withOfflineQueueDestructiveAction(uid, action, { afterPurge } = {}) {
+  requireCurrentUser(uid)
+  if (lifecycleUsers.has(uid)) throw new Error('An offline queue operation is already in progress.')
+  lifecycleUsers.add(uid)
+  try {
+    return await withQueueLock(async locked => {
+      requireCurrentUser(uid)
+      // Mark before checking for pending writes. In browsers without Web
+      // Locks this stops any new fallback replay before checking the queue;
+      // already-running writes still have an outstanding queue entry.
+      const previousHold = getQueueHold(localStorage, uid)
+      changeGeneration(uid)
+      setQueueHold(localStorage, uid, DESTRUCTIVE_HOLD)
+      let started = false
+      try {
+        if (!locked) await processingQueues.get(uid)
+        requireCurrentUser(uid)
+        const status = countPendingQueueEntries(localStorage, uid)
+        if (status.unknown) throw new Error('Older offline data could not be safely identified. No account cleanup was started.')
+        if (!locked && status.count) {
+          throw new Error('This browser cannot wait for offline writes in other tabs. Sync the pending records before resetting or deleting this account.')
+        }
+        started = true
+        const result = await action()
+        requireCurrentUser(uid)
+        purgeUserQueue(localStorage, uid)
+        if (afterPurge) await afterPurge()
+        return result
+      } catch (error) {
+        // If the cloud action never started, restore the prior pause state.
+        // If it did, keep the hold until the user intentionally resumes.
+        setQueueHold(localStorage, uid, started ? DESTRUCTIVE_HOLD : previousHold)
+        throw error
+      } finally {
+        changeGeneration(uid)
+      }
+    })
+  } finally {
+    lifecycleUsers.delete(uid)
+    queueChanged()
+  }
+}
+
+export async function revokeOfflineDeviceTrust(uid) {
+  requireCurrentUser(uid)
+  return withQueueLock(() => {
+    requireCurrentUser(uid)
+    if (lifecycleUsers.has(uid)) return false
+    changeGeneration(uid)
+    setQueueStorageTrust(localStorage, uid, false)
+    queueChanged()
+    return true
+  })
+}
+
+export async function resumeOfflineSync(uid, accounts = []) {
+  const { confirmApp } = createAccountFeedback(uid)
+  requireCurrentUser(uid)
+  if (lifecycleUsers.has(uid)) return false
+  const confirmed = await confirmApp({
+    title: 'Resume retained offline records?',
+    message: 'A previous reset or deletion did not finish. Syncing these records may recreate transactions that you attempted to remove. Resume only if you want to keep and synchronize the pending records.',
+    confirmLabel: 'Resume offline sync',
+    cancelLabel: 'Keep paused',
+    tone: 'warning',
+  })
+  if (!confirmed) return false
+  await withQueueLock(() => {
+    requireCurrentUser(uid)
+    if (lifecycleUsers.has(uid)) throw new Error('Account cleanup is in progress.')
+    changeGeneration(uid)
+    setQueueHold(localStorage, uid, '')
+  })
+  queueChanged()
+  await processOfflineQueue(uid, accounts)
+  return true
+}
+
+// Implicit auth-session changes (including another tab signing out) cannot be
+// interpreted as consent to discard pending records. Revoke future plaintext
+// persistence for the previous UID, preserving all pending entries and holds.
+export function forgetOfflineDeviceTrustOnSessionChange(uid) {
+  if (!uid) return
+  try {
+    changeGeneration(uid)
+    setQueueStorageTrust(localStorage, uid, false)
+    queueChanged()
+  } catch {
+    console.warn('Could not revoke offline device consent after the session changed.')
   }
 }

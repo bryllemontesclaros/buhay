@@ -2,6 +2,38 @@
 // must never overwrite a queue snapshot captured before an async network call.
 export const LEGACY_QUEUE_KEY = 'buhay_offline_mutation_queue'
 const ENTRY_PREFIX = `${LEGACY_QUEUE_KEY}:item:`
+const TRUST_PREFIX = 'buhay_offline_trusted:'
+const GENERATION_PREFIX = 'buhay_offline_generation:'
+const HOLD_PREFIX = 'buhay_offline_hold:'
+
+const userKey = (prefix, uid) => prefix + encodeURIComponent(uid)
+export const isQueueStorageTrusted = (storage, uid) => storage.getItem(userKey(TRUST_PREFIX, uid)) === 'true'
+export function setQueueStorageTrust(storage, uid, trusted) {
+  if (trusted) storage.setItem(userKey(TRUST_PREFIX, uid), 'true')
+  else storage.removeItem(userKey(TRUST_PREFIX, uid))
+}
+export const getQueueGeneration = (storage, uid) => storage.getItem(userKey(GENERATION_PREFIX, uid)) || ''
+export function setQueueGeneration(storage, uid, generation) {
+  storage.setItem(userKey(GENERATION_PREFIX, uid), generation)
+}
+export const getQueueHold = (storage, uid) => storage.getItem(userKey(HOLD_PREFIX, uid)) || ''
+export function setQueueHold(storage, uid, hold) {
+  if (hold) storage.setItem(userKey(HOLD_PREFIX, uid), hold)
+  else storage.removeItem(userKey(HOLD_PREFIX, uid))
+}
+
+function storageKeys(storage) {
+  return Array.from({ length: storage.length }, (_, index) => storage.key(index)).filter(Boolean)
+}
+function identityFromEntryKey(key) {
+  if (!key.startsWith(ENTRY_PREFIX)) return null
+  try {
+    const value = JSON.parse(decodeURIComponent(key.slice(ENTRY_PREFIX.length)))
+    return Array.isArray(value) && value.length === 2 ? value : null
+  } catch {
+    return null
+  }
+}
 
 function transactionIdentity(item) {
   const transactionId = item?.transactionId || item?.id
@@ -17,21 +49,23 @@ function readLegacyQueue(storage) {
   const raw = storage.getItem(LEGACY_QUEUE_KEY)
   try {
     const parsed = raw ? JSON.parse(raw) : []
-    return { raw, items: Array.isArray(parsed) ? parsed : [] }
+    return { raw, items: Array.isArray(parsed) ? parsed : [], valid: Array.isArray(parsed) }
   } catch {
-    return { raw, items: [] }
+    return { raw, items: [], valid: false }
   }
 }
 
-export function getQueueEntries(storage) {
+export function getQueueEntries(storage, uid) {
   const entries = new Map()
   for (const item of readLegacyQueue(storage).items) {
+    if (uid !== undefined && item?.uid !== uid) continue
     const identity = transactionIdentity(item)
     if (identity) entries.set(identity, item)
   }
-  for (let index = 0; index < storage.length; index++) {
-    const key = storage.key(index)
-    if (!key?.startsWith(ENTRY_PREFIX)) continue
+  for (const key of storageKeys(storage)) {
+    if (!key.startsWith(ENTRY_PREFIX)) continue
+    const identityParts = identityFromEntryKey(key)
+    if (uid !== undefined && identityParts?.[0] !== uid) continue
     try {
       const item = JSON.parse(storage.getItem(key))
       const identity = transactionIdentity(item)
@@ -56,11 +90,16 @@ export function enqueueQueueEntry(storage, item) {
 // Move old array-format records without dropping a partially migrated queue.
 // Only remove the old key once every record has an independent key and the
 // original snapshot is unchanged.
-export function migrateLegacyQueue(storage) {
-  const { raw, items } = readLegacyQueue(storage)
-  if (!raw || !items.length) return
+export function migrateLegacyQueue(storage, uid) {
+  const { raw, items, valid } = readLegacyQueue(storage)
+  if (!valid || !raw || !items.length) return
   let complete = true
+  const remaining = []
   for (const item of items) {
+    if (uid !== undefined && item?.uid !== uid) {
+      remaining.push(item)
+      continue
+    }
     const key = entryKey(item)
     if (!key) {
       complete = false
@@ -72,7 +111,44 @@ export function migrateLegacyQueue(storage) {
       complete = false
     }
   }
-  if (complete && storage.getItem(LEGACY_QUEUE_KEY) === raw) storage.removeItem(LEGACY_QUEUE_KEY)
+  if (complete && storage.getItem(LEGACY_QUEUE_KEY) === raw) {
+    if (remaining.length) storage.setItem(LEGACY_QUEUE_KEY, JSON.stringify(remaining))
+    else storage.removeItem(LEGACY_QUEUE_KEY)
+  }
+}
+
+// Count all identifiable records belonging to this UID, including entries
+// whose value is malformed. Never remove an unreadable legacy queue because
+// its ownership cannot be safely established.
+export function countPendingQueueEntries(storage, uid) {
+  const legacy = readLegacyQueue(storage)
+  const identities = new Set()
+  let malformedCount = 0
+  for (const item of legacy.items.filter(row => row?.uid === uid)) {
+    const identity = transactionIdentity(item)
+    if (identity) identities.add(identity)
+    else malformedCount++
+  }
+  for (const key of storageKeys(storage)) {
+    const identity = identityFromEntryKey(key)
+    if (identity?.[0] === uid) identities.add(JSON.stringify(identity))
+  }
+  return { count: identities.size + malformedCount, unknown: !legacy.valid || legacy.items.some(row => !row?.uid) }
+}
+
+export function purgeUserQueue(storage, uid) {
+  const { raw, items, valid } = readLegacyQueue(storage)
+  const remaining = items.filter(row => row?.uid !== uid)
+  if (valid && raw && remaining.length !== items.length) {
+    if (remaining.length) storage.setItem(LEGACY_QUEUE_KEY, JSON.stringify(remaining))
+    else storage.removeItem(LEGACY_QUEUE_KEY)
+  }
+  for (const key of storageKeys(storage)) {
+    if (identityFromEntryKey(key)?.[0] === uid) storage.removeItem(key)
+  }
+  setQueueStorageTrust(storage, uid, false)
+  setQueueHold(storage, uid, '')
+  if (countPendingQueueEntries(storage, uid).count) throw new Error('Could not clear all offline records for this account.')
 }
 
 function removeSyncedEntry(storage, item) {
@@ -93,9 +169,10 @@ function removeSyncedEntry(storage, item) {
 // Firestore's stable transaction ID already provides server-side idempotency.
 // Web Locks add optional cross-tab serialization; independent item keys avoid
 // queue-wide read/modify/write races even in browsers without Web Locks.
-export async function syncQueueEntries(storage, uid, accounts, sync, { onSyncError, onStorageError } = {}) {
+export async function syncQueueEntries(storage, uid, accounts, sync, { onSyncError, onStorageError, shouldSync = () => true } = {}) {
+  if (!shouldSync()) return 0
   try {
-    migrateLegacyQueue(storage)
+    migrateLegacyQueue(storage, uid)
   } catch {
     onStorageError?.()
   }
@@ -106,14 +183,16 @@ export async function syncQueueEntries(storage, uid, accounts, sync, { onSyncErr
   // a different tab keeps appending new entries.
   const maxPasses = 3
   for (let pass = 0; pass < maxPasses; pass++) {
-    const pending = getQueueEntries(storage).filter(item => item.uid === uid && !attempted.has(transactionIdentity(item)))
+    if (!shouldSync()) break
+    const pending = getQueueEntries(storage, uid).filter(item => !attempted.has(transactionIdentity(item)))
     if (!pending.length) break
     for (const item of pending) {
+      if (!shouldSync()) return syncedCount
       // Another tab may have completed this item while we were awaiting an
       // earlier write. Recheck presence before replaying its immutable ID.
       const identity = transactionIdentity(item)
       attempted.add(identity)
-      if (!getQueueEntries(storage).some(current => transactionIdentity(current) === identity)) continue
+      if (!getQueueEntries(storage, uid).some(current => transactionIdentity(current) === identity)) continue
       try {
         await sync(uid, item.col, item.data, accounts, item.transactionId || item.id)
       } catch {

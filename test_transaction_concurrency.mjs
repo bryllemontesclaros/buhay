@@ -61,7 +61,7 @@ const firestoreMock = `
 const testSource = `
   import assert from 'node:assert/strict'
   import { seed, read, clear } from 'firebase/firestore'
-  import { fsAddTransaction, fsUpdateTransaction, fsDeleteTransaction, fsUndoBillPayment } from './src/lib/api/transactions.js'
+  import { fsAddTransaction, fsUpdateTransaction, fsDeleteTransaction, fsUndoBillPayment, fsMarkBillPaid } from './src/lib/api/transactions.js'
 
   const base = 'users/mock-user'
   const accountPath = id => base + '/accounts/' + id
@@ -263,7 +263,19 @@ const testSource = `
   await fsAddTransaction('mock-user', 'expenses', { ...missing, accountId: 'b' }, [], 'new4')
   assert.equal(read(expensePath('new4')).accountBalanceApplied, false)
   assert.equal(read(accountPath('b')).balance, 500)
-  console.log('Transaction concurrency, legacy bill undo, and account guards passed (mock Firebase; no live data).')
+  // Mark paid without an expense to verify Sunday remains 0 in the persisted bill.
+  setup()
+  const weeklySunday = { _id: 'sunday', name: 'Weekly Sunday', amount: 25, freq: 'weekly', due: 0 }
+  seed(billPath('sunday'), weeklySunday)
+  const sundayPayment = await fsMarkBillPaid('mock-user', weeklySunday, { skipExpense: true, date: '2026-12-27', periodReferenceDate: '2026-12-27' })
+  assert.equal(sundayPayment.period.key, 'weekly_2026-12-27')
+  assert.equal(read(billPath('sunday')).due, 0)
+  assert.equal(read(billPath('sunday')).freq, 'weekly')
+  const invalidWeekday = { ...weeklySunday, _id: 'invalid-weekday', due: 15 }
+  seed(billPath('invalid-weekday'), invalidWeekday)
+  await assert.rejects(() => fsMarkBillPaid('mock-user', invalidWeekday, { skipExpense: true, date: '2026-12-27' }), /Invalid bill due weekday/)
+  assert.deepEqual(read(billPath('invalid-weekday')), invalidWeekday)
+  console.log('Transaction concurrency, legacy bill undo, Sunday payments, and account guards passed (mock Firebase; no live data).')
 `
 const result = await build({
   stdin: { contents: testSource, resolveDir: process.cwd(), sourcefile: 'mock-transaction-concurrency-entry.js' },
@@ -279,8 +291,8 @@ const result = await build({
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({
         loader: 'js',
         contents: args.path === 'firebase/firestore' ? firestoreMock
-          : args.path === 'firebase/storage' ? 'export const deleteObject = () => {}; export const ref = () => {}; export const uploadBytes = () => {}'
-          : 'export const db = null; export const storage = null;',
+          : args.path === 'firebase/storage' ? 'export const deleteObject = () => {}; export const list = () => {}; export const ref = () => {}; export const uploadBytes = () => {}'
+          : 'export const db = null; export const storage = null; export const auth = null;',
       }))
     },
   }],

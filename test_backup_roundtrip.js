@@ -9,14 +9,14 @@ import {
 } from './src/lib/backup.js'
 
 const parse = value => parseBackupPayload(JSON.stringify(value))
-const prepare = normalized => prepareBackupRestore(normalized, col => `legacy-${col}`)
+const prepare = normalized => prepareBackupRestore(normalized, col => `legacy-${col}`, { uid: 'fixture' })
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key)
 const portable = {
   currency: 'USD',
   dailyBalanceOverrides: { '2026-12-15': 120, '2026-12-16': 0 },
   monthStartBalances: { '2026-12': 100 },
   notificationPrefs: { bills: false },
-  cryptoPrices: { TEST: { php: 20, usd: 2, updatedAt: 1 } },
+  cryptoPrices: { TEST: { php: 20, usd: 2, updatedAt: 1, source: 'manual' } },
   cryptoForexRate: 10,
   preferredSpace: 'buhay',
 }
@@ -114,13 +114,13 @@ class FakeTimestamp {
   toMillis() { return 42 }
 }
 const dateBackup = buildBackupPayload({
-  income: [{ _id: 'date-row', createdAt: new FakeTimestamp(), updatedAt: new Date(43), removed: undefined }],
+  income: [{ _id: 'date-row', amount: 1, createdAt: new FakeTimestamp(), updatedAt: new Date(43), removed: undefined }],
 }, { cryptoPrices: { TEST: { updatedAt: new FakeTimestamp() } } })
 assert.deepEqual(parse(dateBackup).normalized, {
-  income: [{ _id: 'date-row', createdAt: 42, updatedAt: 43 }],
+  income: [{ _id: 'date-row', amount: 1, createdAt: 42, updatedAt: 43 }],
   profile: { cryptoPrices: { TEST: { updatedAt: 42 } } },
 })
-assert.equal(parse({ version: 3, data: { accounts: [{ _id: 'time', createdAt: { seconds: 3, nanoseconds: 4_000_000 } }] } }).normalized.accounts[0].createdAt, 3004)
+assert.equal(parse({ version: 3, data: { accounts: [{ _id: 'time', balance: 0, createdAt: { seconds: 3, nanoseconds: 4_000_000 } }] } }).normalized.accounts[0].createdAt, 3004)
 
 // Malformed collections/rows, invalid/duplicate ids, unrecognized versions
 // and protected-only legacy profiles cannot become accidental clear requests.
@@ -143,4 +143,70 @@ assert.throws(() => parseBackupPayload('not JSON'))
 assert.throws(() => parseBackupPayload('{"data":{"accounts":[{"_id":"safe","__proto__":{"foo":"bar"}}]}}'))
 assert.deepEqual(parse({ version: 3, data: { accounts: [], profile: { billingStatus: 'untrusted' } } }).normalized, { accounts: [] })
 
-console.log('Backup v1–v4 round-trip and safe restore planning checks passed')
+// Valid current and legacy schema variants remain portable.
+const validRecords = {
+  accounts: [{ _id: 'card1', name: 'Card', type: 'Credit Card', balance: -25, statementDate: '5', dueDate: '20' }],
+  income: [{ _id: 'in', name: 'Reconcile', amount: 4, date: '2026-12-01', accountId: 'card1', accountBalanceLinked: true }],
+  expenses: [{ _id: 'out', desc: '', amount: 0, date: '2026-12-01', type: 'expense', paymentStatus: 'unpaid' }],
+  transfers: [{ _id: 'buy', type: 'crypto_buy', amount: 5, fromAccountId: 'card1', toAccountId: 'crypto:btc', tokens: 0.001 }],
+  bills: [{ _id: 'bill', name: 'Phone', type: 'expense', freq: 'monthly', due: 1, amount: 10, paidPeriods: { '2026-12': true } }],
+  goals: [{ _id: 'goal', name: 'Rainy day', target: 100, current: 30, pocketBalance: 10 }],
+  debts: [{ _id: 'debt', name: 'Loan', type: 'Loan', balance: 40, interestRate: 0 }],
+  budgets: [{ _id: 'budget', cat: 'Food', limit: 100 }],
+  portfolioHoldings: [{ _id: 'coin', symbol: 'BTC', quantity: 0, buyPrice: 0, currency: 'USD' }],
+  calendarEvents: [{ _id: 'event', title: 'Reminder', date: '2026-12-01' }],
+  balanceOverrideLog: [
+    { _id: 'signed', action: 'set', dateKey: '2026-12-01', amount: -25 },
+    { _id: 'clear', action: 'clear', dateKey: '2026-12-02', amount: 0 },
+    { _id: 'legacy-audit', accountId: 'card1', previousBalance: 0, nextBalance: -25, difference: -25, date: '2026-12-01' },
+  ],
+  receipts: [{ _id: 'receipt', imagePath: 'users/fixture/receipts/kept.png', cleanedImagePath: 'users/other/receipts/foreign.png', imageUrl: 'https://example.invalid/token' }],
+}
+const normalizedValid = parse({ version: 4, data: validRecords }).normalized
+assert.equal(normalizedValid.accounts[0].balance, -25)
+assert.equal(normalizedValid.balanceOverrideLog[0].amount, -25)
+assert.equal(normalizedValid.balanceOverrideLog[1].amount, 0)
+assert.equal(normalizedValid.balanceOverrideLog[2].difference, -25)
+const imported = prepare(normalizedValid)
+assert.equal(imported.receipts[0].data.imagePath, 'users/fixture/receipts/kept.png')
+assert.equal(imported.receipts[0].data.cleanedImagePath, undefined)
+assert.equal(imported.receipts[0].data.imageUrl, undefined)
+const legacyNumbers = parse({ version: 3, data: {
+  accounts: [{ id: 'a', balance: '-4.25' }],
+  income: [{ id: 'i', amount: '5.00', date: '2026-2-3', paymentStatus: 'PAID' }],
+  portfolioHoldings: [{ id: 'h', qty: '0.5', buyPrice: '2.50' }],
+} }).normalized
+assert.equal(legacyNumbers.accounts[0].balance, -4.25)
+assert.equal(legacyNumbers.income[0].amount, 5)
+assert.equal(legacyNumbers.income[0].date, '2026-02-03')
+assert.equal(legacyNumbers.income[0].paymentStatus, 'paid')
+assert.equal(legacyNumbers.portfolioHoldings[0].quantity, 0.5)
+for (const [col, row] of [
+  ['accounts', { name: { __fake: true }, balance: 1 }],
+  ['accounts', { balance: '12' }],
+  ['accounts', { balance: 1, type: 'administrator' }],
+  ['income', { amount: -1 }],
+  ['expenses', { amount: 1, date: '2026-02-31' }],
+  ['expenses', { amount: 1, accountBalanceApplied: 'true' }],
+  ['expenses', { amount: 1, accountId: 'nested/id' }],
+  ['expenses', { amount: 1, type: 'income' }],
+  ['transfers', { amount: 3, type: 'admin' }],
+  ['goals', { target: 10, current: 2, pocketBalance: 5 }],
+  ['debts', { balance: 100, interestRate: -5 }],
+  ['bills', { amount: 1, due: 32 }],
+  ['bills', { amount: 1, paidPeriods: { '2026-12': { expenseId: 'bad/path' } } }],
+  ['budgets', { limit: -5 }],
+  ['portfolioHoldings', { quantity: '0.5' }],
+  ['calendarEvents', { title: [] }],
+  ['balanceOverrideLog', { amount: 1, dateKey: 'not-a-date' }],
+]) {
+  assert.throws(() => parse({ version: 4, data: { [col]: [{ _id: 'test', ...row }] } }), /Invalid/)
+}
+assert.throws(() => parse({ version: 4, data: { profile: { dailyBalanceOverrides: { '2026-02-31': 5 } } } }))
+assert.throws(() => parse({ version: 4, data: { profile: { notificationPrefs: { bills: 'yes' } } } }))
+assert.throws(() => parse({ version: 3, data: { expenses: [{ amount: '0x11' }] } }))
+assert.throws(() => parse({ version: 4, data: { accounts: [{ _id: 'a\\b', balance: 1 }] } }))
+assert.throws(() => parse({ version: 4, data: { accounts: [{ _id: 'a\u0001b', balance: 1 }] } }))
+assert.throws(() => parse({ version: 4, data: { balanceOverrideLog: [{ _id: 'bad', accountId: 'card1', previousBalance: 0, nextBalance: -1, difference: 'bad', date: '2026-12-01' }] } }))
+assert.deepEqual(parse({ version: 4, data: { receipts: [{ _id:'r', imagePath: 'gs://bucket/users/fixture/receipts/r', cleanedImagePath:'users/fixture/receipts/../other', downloadUrl:'https://example.invalid/download' }] } }).normalized.receipts, [{ _id:'r' }])
+console.log('Backup v1–v4 round-trip, semantic validation, and safe restore planning checks passed')

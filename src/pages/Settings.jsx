@@ -13,10 +13,12 @@ import {
 } from 'firebase/auth'
 import { deleteField } from 'firebase/firestore'
 import { auth, getEmailActionSettings, getVerificationEmailErrorMessage, sendVerificationEmailSafe } from '../lib/firebase'
-import { fsAdd, fsDeleteAccountData, fsResetFinancialData, fsReadBackupSnapshot, fsRestoreBackup, fsSetProfile } from '../lib/firestore'
+import { fsAdd, fsDeleteAccountData, fsFinalizeAccountDeletion, fsResetFinancialData, fsReadBackupSnapshot, fsRestoreBackup, fsSetProfile } from '../lib/firestore'
 import { LEGAL_CONTACT_EMAIL, LEGAL_CONTACT_HREF, LEGAL_OPERATOR_NAME } from '../lib/legal'
 import { DEFAULT_NOTIFICATION_PREFS, getNotificationPrefs } from '../lib/notifications'
 import { generateStructuredCSV, generateCleanJSONBackup, parseAndValidateBackup } from '../lib/exportEngine'
+import { withOfflineQueueDestructiveAction } from '../lib/offlineQueue'
+import { getAccountDeletionState, setAccountDeletionState } from '../lib/accountDeletion'
 import FinancialStatementModal from '../components/FinancialStatementModal'
 import SettingsAccountSection from '../components/settings/SettingsAccountSection'
 import SettingsPreferencesSection from '../components/settings/SettingsPreferencesSection'
@@ -24,7 +26,7 @@ import SettingsPrivacySection from '../components/settings/SettingsPrivacySectio
 import SettingsDataSection from '../components/settings/SettingsDataSection'
 import SettingsDangerSection from '../components/settings/SettingsDangerSection'
 import SettingsAboutFooter from '../components/settings/SettingsAboutFooter'
-import { confirmApp, notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { CURRENCIES, displayValue, fmt, formatDisplayDate, maskMoney, playTick, today } from '../lib/utils'
 import styles from './Page.module.css'
 import settStyles from './Settings.module.css'
@@ -219,7 +221,10 @@ function DisclosureCard({ title, description, eyebrow, badge, className = '', de
   )
 }
 
-export default function Settings({ user, data, profile, symbol, privacyMode = false }) {
+export default function Settings({ user, data, profile, symbol, privacyMode = false, deletionRecovery = 'idle' }) {
+  const { confirmApp, notifyApp } = createAccountFeedback(user?.uid)
+  const recoveryState = deletionRecovery && deletionRecovery !== 'idle' ? deletionRecovery : profile?.deletionPending ? 'needs-retry' : 'idle'
+  const recoveryOnly = recoveryState !== 'idle'
   const s = symbol || '₱'
   const restoreInputRef = useRef(null)
   const [profileForm, setProfileForm] = useState({ currency: 'PHP' })
@@ -291,6 +296,17 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
     setEmailVerified(Boolean(auth.currentUser?.emailVerified || user?.emailVerified))
   }, [user])
 
+  useEffect(() => {
+    if (!recoveryOnly) return
+    setFeedbackModal(null)
+    setShowStatementModal(false)
+    setRestorePreview(null)
+  }, [recoveryOnly])
+
+  function canEditSettings() {
+    return !recoveryOnly && auth.currentUser?.uid === user.uid && getAccountDeletionState(user.uid) === 'idle'
+  }
+
   function setPF(key, value) {
     setProfileForm(current => ({ ...current, [key]: value }))
   }
@@ -300,6 +316,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   }
 
   async function handleSaveProfile() {
+    if (!canEditSettings()) return
     await fsSetProfile(user.uid, {
       currency: profileForm.currency,
       salary: deleteField(),
@@ -320,6 +337,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   }
 
   async function handleNotificationToggle(key) {
+    if (!canEditSettings()) return
     const previous = notificationPrefs
     const next = { ...notificationPrefs, [key]: !notificationPrefs[key] }
     setNotificationPrefs(next)
@@ -335,6 +353,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
 
 
   async function handleSaveAccountProfile() {
+    if (!canEditSettings()) return
     const currentUser = auth.currentUser
     if (!currentUser) return
 
@@ -359,6 +378,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   }
 
   async function handleSendVerification() {
+    if (!canEditSettings()) return
     const currentUser = auth.currentUser
     if (!currentUser?.email) return
     if (emailVerified) {
@@ -379,6 +399,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   }
 
   async function handleChangeEmail() {
+    if (!canEditSettings()) return
     const currentUser = auth.currentUser
     if (!currentUser?.email) return
 
@@ -396,6 +417,9 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
       setAccountForm(current => ({ ...current, newEmail: '', password: '' }))
       setAccountMsg({ text: `Verification sent to ${nextEmail}. Confirm it to finish changing your email.`, ok: true })
     } catch (error) {
+      if (getAccountDeletionState(currentUser.uid) === 'active') {
+        setAccountDeletionState(currentUser.uid, auth.currentUser?.uid === currentUser.uid ? 'needs-retry' : 'idle')
+      }
       const message =
         error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential'
           ? 'Current password is incorrect.'
@@ -411,6 +435,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   }
 
   async function handleChangePassword() {
+    if (!canEditSettings()) return
     setPwMsg({ text: '', ok: false })
     if (!pwForm.current || !pwForm.next || !pwForm.confirm) return setPwMsg({ text: 'Enter all three password fields.', ok: false })
     if (pwForm.next.length < 6) return setPwMsg({ text: 'New password must be at least 6 characters.', ok: false })
@@ -434,7 +459,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
 
 
   function exportCSV() {
-    if (backupBusyRef.current) return
+    if (!canEditSettings() || backupBusyRef.current) return
     try {
       const csv = generateStructuredCSV(data, profile, s)
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
@@ -464,6 +489,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   }
 
   async function exportJSON() {
+    if (!canEditSettings()) return
     if (!beginBackupOperation()) return
     try {
       const snapshot = await fsReadBackupSnapshot(user.uid)
@@ -477,14 +503,22 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
       URL.revokeObjectURL(url)
       setJsonExportDone(true)
       window.setTimeout(() => setJsonExportDone(false), 3000)
-    } catch {
-      notifyApp({ title: 'Backup failed', message: 'Could not read a complete backup from the server. Check your connection and try again.', tone: 'error' })
+    } catch (error) {
+      const invalidRecords = /^(Invalid|Missing|Duplicate|Unrecognized|The backup contains)/.test(error?.message || '')
+      notifyApp({
+        title: 'Backup failed',
+        message: invalidRecords
+          ? `${error.message} Existing records were not changed. Review the indicated records; you can use CSV export for review.`
+          : 'Could not read a complete backup from the server. Check your connection and try again.',
+        tone: 'error',
+      })
     } finally {
       endBackupOperation()
     }
   }
 
   async function handleRestoreFile(event) {
+    if (!canEditSettings()) return
     const input = event.target
     const file = input.files?.[0]
     if (!file) return
@@ -519,6 +553,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   }
 
   async function handleRestoreBackup() {
+    if (!canEditSettings()) return
     if (!restorePreview?.backup || !beginBackupOperation()) return
     const backup = restorePreview.backup
     const mode = restoreMode
@@ -527,13 +562,13 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
       const confirmed = await confirmApp({
         title: mode === 'replace' ? 'Replace current data?' : 'Merge backup?',
         message: mode === 'replace'
-          ? 'Only included collections and profile settings will be replaced. A collection with 0 records will be cleared; omitted data stays unchanged. For point-in-time recovery, choose a known complete backup. Avoid editing Buhay on other devices until the restore finishes. Receipt image files are not included.'
-          : 'Matching records, including account balances, may be overwritten while unmatched records are retained. This can mix different snapshots. Choose Replace with a known complete backup for point-in-time recovery. Avoid editing Buhay on other devices during restoration. Receipt image files are not included.',
+          ? 'Only included collections and profile settings will be replaced. A collection with 0 records will be cleared; omitted data stays unchanged. For point-in-time recovery, choose a known complete backup. Avoid editing Buhay on other devices until the restore finishes. Receipt image files are not included; unsafe or other-account file links are discarded.'
+          : 'Matching records, including account balances, may be overwritten while unmatched records are retained. This can mix different snapshots. Choose Replace with a known complete backup for point-in-time recovery. Avoid editing Buhay on other devices during restoration. Receipt image files are not included; unsafe or other-account file links are discarded.',
         confirmLabel: mode === 'replace' ? 'Replace data' : 'Merge backup',
         cancelLabel: 'Cancel',
         tone: mode === 'replace' ? 'danger' : 'default',
       })
-      if (!confirmed) return
+      if (!confirmed || !canEditSettings()) return
 
       setRestoreMsg({ text: '', ok: false })
       await fsRestoreBackup(user.uid, backup, mode)
@@ -560,6 +595,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   }
 
   async function handleReset() {
+    if (!canEditSettings()) return
     if (backupBusyRef.current) return
     const confirmed = await confirmApp({
       title: 'Reset financial records?',
@@ -568,22 +604,28 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
       cancelLabel: 'Cancel',
       tone: 'danger',
     })
-    if (!confirmed || backupBusyRef.current) return
+    if (!confirmed || backupBusyRef.current || !canEditSettings()) return
     setResetting(true)
     try {
-      await fsResetFinancialData(user.uid)
+      if (auth.currentUser?.uid !== user.uid) throw new Error('Your signed-in account changed. Please try again.')
+      await withOfflineQueueDestructiveAction(user.uid, () => fsResetFinancialData(user.uid))
       setResetDone(true)
       window.setTimeout(() => setResetDone(false), 4000)
-    } catch {
-      notifyApp({ title: 'Reset failed', message: 'Please try again.', tone: 'error' })
+    } catch (error) {
+      notifyApp({ title: 'Reset failed', message: error?.code?.startsWith('cleanup/') || error?.code?.startsWith('offline/')
+        ? error.message : 'Cleanup did not finish. Your login remains active. Reconnect, close other Buhay sessions, and retry.', tone: 'error' })
     } finally {
       setResetting(false)
     }
   }
 
   async function handleDeleteAccount() {
+    if (deleteAccountLoading || resetting || backupBusyRef.current || feedbackSending || recoveryState === 'active') return
     const currentUser = auth.currentUser
-    if (!currentUser?.email) return
+    if (!currentUser?.email || currentUser.uid !== user.uid) {
+      setDeleteAccountMsg({ text: 'Your signed-in account changed. Sign in again before deleting.', ok: false })
+      return
+    }
 
     if (deleteAccountForm.confirmText.trim().toUpperCase() !== 'DELETE') {
       setDeleteAccountMsg({ text: 'Type DELETE to confirm full account deletion.', ok: false })
@@ -610,15 +652,24 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
     try {
       const credential = EmailAuthProvider.credential(currentUser.email, deleteAccountForm.password)
       await reauthenticateWithCredential(currentUser, credential)
-      await fsDeleteAccountData(user.uid)
-      await deleteUser(currentUser)
+      if (auth.currentUser?.uid !== currentUser.uid) throw new Error('Your signed-in account changed.')
+      setAccountDeletionState(currentUser.uid, 'active')
+      await withOfflineQueueDestructiveAction(currentUser.uid, () => fsDeleteAccountData(currentUser.uid), {
+        afterPurge: () => fsFinalizeAccountDeletion(currentUser.uid, () => deleteUser(currentUser)),
+      })
+      setAccountDeletionState(currentUser.uid, 'idle')
     } catch (error) {
+      if (getAccountDeletionState(currentUser.uid) === 'active') {
+        setAccountDeletionState(currentUser.uid, auth.currentUser?.uid === currentUser.uid ? 'needs-retry' : 'idle')
+      }
       const message =
         error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential'
           ? 'Current password is incorrect.'
           : error.code === 'auth/requires-recent-login'
             ? 'Please log in again, then retry deleting your account.'
-            : 'Could not delete your account. Please try again.'
+            : error?.code?.startsWith('cleanup/') || error?.code?.startsWith('offline/')
+              ? error.message
+              : 'Account deletion did not finish. Your login may remain active. Reconnect, close other Buhay sessions, and retry.'
       setDeleteAccountMsg({ text: message, ok: false })
     } finally {
       setDeleteAccountLoading(false)
@@ -626,6 +677,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   }
 
   function openFeedback(kind) {
+    if (!canEditSettings() || !Object.prototype.hasOwnProperty.call(FEEDBACK_PRESETS, kind)) return
     setFeedbackSaved('')
     setFeedbackModal(kind)
     setFeedbackForm({
@@ -637,13 +689,14 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   }
 
   async function submitFeedback() {
+    if (!canEditSettings()) return
     if (!feedbackModal) return
     if (!feedbackForm.message.trim() && feedbackModal !== 'rating') {
       notifyApp({ title: 'Message needed', message: 'Please add a message first.', tone: 'warning' })
       return
     }
-    if (feedbackModal === 'rating' && !feedbackForm.rating) {
-      notifyApp({ title: 'Rating needed', message: 'Please select a rating.', tone: 'warning' })
+    if (feedbackForm.message.length > 2000 || (feedbackModal === 'rating' && (!Number.isInteger(feedbackForm.rating) || feedbackForm.rating < 1 || feedbackForm.rating > 5))) {
+      notifyApp({ title: 'Check feedback', message: 'Please use up to 2,000 characters and select a rating when required.', tone: 'warning' })
       return
     }
 
@@ -721,11 +774,32 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
     restoreMode, setRestoreMode: selectRestoreMode, restoreExportedAt, restoreLoading, handleRestoreBackup, backupBusy,
     money, totalTx, savingsTotal, s,
     resetDone, resetting, handleReset,
-    deleteAccountForm, setDeleteAccountForm, deleteAccountMsg, deleteAccountLoading, handleDeleteAccount,
+    deleteAccountForm, setDeleteAccountForm, deleteAccountMsg, deleteAccountLoading, handleDeleteAccount, recoveryOnly, recoveryState,
     feedbackSaved, openFeedback, VERSION,
     DONATION_WALLETS, donationMsg, handleCopyWallet,
     activeCategory, setActiveCategory,
     trackedRecords, enabledNotificationCount,
+  }
+
+  if (recoveryOnly) {
+    return (
+      <div className={`${styles.page} ${settStyles.settingsPage}`}>
+        <div className={settStyles.heroSection}>
+          <div className={settStyles.heroCopy}>
+            <div className={settStyles.pageEyebrow}>Account recovery</div>
+            <div className={settStyles.pageTitle}>Finish account deletion</div>
+            <div className={settStyles.pageSub} role="status">
+              {recoveryState === 'active'
+                ? 'Verifying cleanup. Do not close this page or make changes on other devices.'
+                : 'A previous account deletion did not finish. Retry deletion here; normal account actions remain paused.'}
+            </div>
+          </div>
+        </div>
+        <div className={settStyles.settingsGrid}>
+          <SettingsDangerSection ctx={ctx} />
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -836,6 +910,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
               <textarea
                 className={settStyles.feedbackTextarea}
                 rows="5"
+                maxLength={2000}
                 placeholder={feedbackModal === 'bug' ? 'Describe the bug, steps, and expected result.' : 'Write your message here.'}
                 value={feedbackForm.message}
                 onChange={event => setFeedbackForm(current => ({ ...current, message: event.target.value }))}

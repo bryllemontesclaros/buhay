@@ -12,17 +12,19 @@
     "preview": "vite preview",
     "test:ledger": "esbuild test_projected_ledger.js --bundle --platform=node --format=esm --outfile=/tmp/buhay-ledger-test.mjs && node /tmp/buhay-ledger-test.mjs",
     "test:navigation": "esbuild test_finance_navigation.js --bundle --platform=node --format=esm --outfile=/tmp/buhay-navigation-test.mjs && node /tmp/buhay-navigation-test.mjs",
-    "test:integrity": "node test_transaction_concurrency.mjs && node --test test_offline_queue.js && node --test test_transaction_composer.js && esbuild test_onboarding_baseline.js --bundle --platform=node --format=esm --outfile=/tmp/buhay-onboarding-baseline-test.mjs && node /tmp/buhay-onboarding-baseline-test.mjs && node test_backup_roundtrip.js"
+    "test:integrity": "node test_transaction_concurrency.mjs && node --test test_offline_queue.js && node --test test_transaction_composer.js && esbuild test_onboarding_baseline.js --bundle --platform=node --format=esm --outfile=/tmp/buhay-onboarding-baseline-test.mjs && node /tmp/buhay-onboarding-baseline-test.mjs && node test_backup_roundtrip.js",
+    "test:security": "node test_csp.mjs && esbuild test_csv_export.js --bundle --platform=node --format=esm --outfile=/tmp/buhay-csv-export-test.mjs && node --test /tmp/buhay-csv-export-test.mjs && node --test test_account_hydration.js && esbuild test_crypto_isolation.js --bundle --platform=node --format=esm --outfile=/tmp/buhay-crypto-isolation-test.mjs && node /tmp/buhay-crypto-isolation-test.mjs && node test_receipt_cleanup.js && node --test test_offline_privacy.mjs && node test_account_deletion.mjs && node --test test_feedback_session.js"
   },
   "dependencies": {
-    "firebase": "^10.12.2",
+    "firebase": "13.5.1",
     "leaflet": "^1.9.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^7.13.2"
+    "react-router-dom": "7.18.8"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.1",
-    "vite": "^5.4.21"
+    "@vitejs/plugin-react": "4.7.0",
+    "esbuild": "0.28.2",
+    "vite": "6.4.6"
   }
 }

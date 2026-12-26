@@ -8,21 +8,38 @@ import {
   getBuhayTotalSavings,
 } from './finance'
 
-/**
- * Escape a cell for CSV formatting adhering to RFC 4180
- */
-function escapeCsv(value) {
-  if (value === null || value === undefined) return '""'
-  const str = String(value)
-  return `"${str.replace(/"/g, '""')}"`
+/** Quote a CSV field and double embedded quotes (RFC 4180). */
+function quoteCsv(value) {
+  return `"${String(value).replace(/"/g, '""')}"`
 }
 
 /**
- * Format currency number for CSV reports
+ * Treat untrusted text as literal spreadsheet content, even when a formula
+ * marker follows leading whitespace, a control character or a format mark.
+ * Fullwidth markers can also be interpreted as formulas in some locales.
+ * Keep the original content after the text prefix; quoting alone isn't enough.
+ * CSV is for human viewing; the JSON backup keeps the original data unchanged.
  */
-function fmtNum(value) {
-  const num = Number(value) || 0
-  return num.toFixed(2)
+function escapeCsv(value) {
+  if (value == null) return '""'
+  const text = String(value)
+  const leading = text.match(/^[\s\p{Cc}\p{Cf}]*/u)[0]
+  const startsFormula = /^[=+\-@＝＋－＠]/u.test(text.slice(leading.length))
+  const startsControl = /[\p{Cc}\p{Cf}]/u.test(leading)
+  return quoteCsv(startsFormula || startsControl ? `'${text}` : text)
+}
+
+function finiteNumber(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : 0
+}
+
+/** Numeric columns accept only normalized finite numbers, not formula strings. */
+function numberCsv(value, format = 'fixed') {
+  const number = finiteNumber(value)
+  if (format === 'percentage') return quoteCsv(`${number}%`)
+  if (format === 'quantity') return quoteCsv(number)
+  return quoteCsv(number.toFixed(2))
 }
 
 /**
@@ -51,7 +68,7 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
   const liquidCash = getCurrentBalance(accountsList, debtsList)
   const totalDebts = getBuhayTotalDebts(accountsList, debtsList)
   const totalSavings = getBuhayTotalSavings(goalsList)
-  const netWorth = getBuhayNetWorth(accountsList, debtsList, goalsList, holdingsList)
+  const netWorth = getBuhayNetWorth(accountsList, debtsList, goalsList, holdingsList, null, profile?.cryptoPrices, profile?.cryptoForexRate)
 
   const lines = []
 
@@ -108,7 +125,7 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
         escapeCsv(tx.cat || ''),
         escapeCsv(tx.subcat || ''),
         escapeCsv(tx.accountName || tx.fromGoalName || tx.fromAccountName || tx.account || ''),
-        escapeCsv(fmtNum(tx.amount)),
+        numberCsv(tx.amount),
         escapeCsv(tx.unpaid ? 'Pending / Unpaid' : 'Completed / Paid'),
         escapeCsv(tx.recur || tx.frequency || 'One-time'),
         escapeCsv(tx.notes || tx.id || ''),
@@ -134,7 +151,7 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
         escapeCsv(acc.name || ''),
         escapeCsv(acc.type || 'Standard'),
         escapeCsv(acc.institution || acc.type || ''),
-        escapeCsv(fmtNum(acc.balance)),
+        numberCsv(acc.balance),
         escapeCsv(acc.excludeFromNetWorth ? 'No' : 'Yes'),
       ])
     })
@@ -160,7 +177,7 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
         escapeCsv(b.cat || b.subcat || 'Bill'),
         escapeCsv(b.due ? `Day ${b.due}` : (b.dueDate || '')),
         escapeCsv(b.freq || b.frequency || 'Monthly'),
-        escapeCsv(fmtNum(b.amount)),
+        numberCsv(b.amount),
         escapeCsv(b.autoPay ? 'Enabled' : 'Manual'),
       ])
     })
@@ -180,7 +197,7 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
     budgetsList.forEach(b => {
       lines.push([
         escapeCsv(b.cat || b.category || ''),
-        escapeCsv(fmtNum(b.limit || b.amount)),
+        numberCsv(b.limit || b.amount),
         escapeCsv(b.notes || ''),
       ])
     })
@@ -200,14 +217,14 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
     lines.push([escapeCsv('No savings goals recorded')])
   } else {
     goalsList.forEach(g => {
-      const target = Number(g.target) || 1
-      const current = Number(g.current) || 0
+      const target = finiteNumber(g.target) || 1
+      const current = finiteNumber(g.current)
       const pct = Math.min(100, Math.round((current / target) * 100))
       lines.push([
         escapeCsv(g.name || ''),
-        escapeCsv(fmtNum(g.target)),
-        escapeCsv(fmtNum(g.current)),
-        escapeCsv(`${pct}%`),
+        numberCsv(g.target),
+        numberCsv(g.current),
+        numberCsv(pct, 'percentage'),
         escapeCsv(g.targetDate || g.deadline || 'No target date'),
       ])
     })
@@ -229,9 +246,9 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
     debtsList.forEach(d => {
       lines.push([
         escapeCsv(d.name || ''),
-        escapeCsv(fmtNum(d.balance || d.amount)),
-        escapeCsv(d.apr ? `${d.apr}%` : '0%'),
-        escapeCsv(fmtNum(d.minPayment || 0)),
+        numberCsv(d.balance || d.amount),
+        numberCsv(d.apr || 0, 'percentage'),
+        numberCsv(d.minPayment || 0),
         escapeCsv(d.targetDate || 'Flexible'),
       ])
     })
@@ -251,15 +268,15 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
     lines.push([escapeCsv('No crypto holdings recorded')])
   } else {
     holdingsList.forEach(h => {
-      const qty = Number(h.qty) || 0
-      const price = Number(h.currentPrice) || 0
+      const qty = finiteNumber(h.qty)
+      const price = finiteNumber(h.currentPrice)
       const val = qty * price
       lines.push([
         escapeCsv(h.name || h.symbol || ''),
         escapeCsv(h.symbol || ''),
-        escapeCsv(qty.toString()),
-        escapeCsv(fmtNum(price)),
-        escapeCsv(fmtNum(val)),
+        numberCsv(qty, 'quantity'),
+        numberCsv(price),
+        numberCsv(val),
       ])
     })
   }

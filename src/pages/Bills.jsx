@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fsAdd, fsDel, fsMarkBillPaid, fsUndoBillPayment } from '../lib/firestore'
-import { confirmApp, confirmDeleteApp, notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { getBillPeriodInfo, getVirtualBills } from '../lib/bills'
 import { fmt, formatDisplayDate, RECUR_OPTIONS, today, playTick, displayValue, maskMoney } from '../lib/utils'
 import { getRecurringOccurrenceKey } from '../lib/recurrence'
@@ -80,6 +80,7 @@ function getMonthlyEquivalent(amount, freq = 'monthly') {
 let globalHandledTargetAt = 0
 
 export default function Bills({ user, data, symbol, privacyMode = false, billPaymentTarget = null, embedded = false }) {
+  const { confirmApp, confirmDeleteApp, notifyApp } = createAccountFeedback(user?.uid)
   const s = symbol || '₱'
   const money = value => displayValue(privacyMode, fmt(value, s), maskMoney(s))
   const [form, setForm] = useState(createBillForm())

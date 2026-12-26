@@ -1,3 +1,6 @@
+import { validateBackupRow, validateBackupProfileValue } from './backupValidation.js'
+import { sanitizeReceiptReferences } from './receiptPaths.js'
+
 /** Backup format and restore planning. No Firebase calls or account-specific state. */
 export const BACKUP_VERSION = 4
 export const BACKUP_COLLECTION_KEYS = Object.freeze([
@@ -37,29 +40,19 @@ function assertJsonValue(value, label) {
 
 function isDocumentId(value) {
   return typeof value === 'string' && value.trim() === value && value.length > 0
-    && value !== '.' && value !== '..' && !value.includes('/')
+    && value !== '.' && value !== '..' && !/[\/\\\u0000-\u001f\u007f]/.test(value)
     && !/^__.*__$/.test(value) && new TextEncoder().encode(value).length <= 1500
 }
 
-export function portableBackupProfile(profile) {
+export function portableBackupProfile(profile, { legacy = false } = {}) {
   if (!isPlainRecord(profile)) throw new Error('Invalid profile data in backup.')
   const result = {}
   for (const key of BACKUP_PROFILE_KEYS) {
     if (!owns(profile, key)) continue
-    const value = profile[key]
-    if (['dailyBalanceOverrides', 'monthStartBalances', 'cryptoPrices', 'notificationPrefs'].includes(key)
-      && !isPlainRecord(value)) {
-      throw new Error(`Invalid ${key} in backup profile.`)
-    }
-    if (key === 'currency' && (typeof value !== 'string' || !/^[A-Z]{3}$/.test(value))) {
-      throw new Error('Invalid currency in backup profile.')
-    }
-    if (key === 'cryptoForexRate' && !(Number.isFinite(Number(value)) && Number(value) > 0)) {
-      throw new Error('Invalid crypto exchange rate in backup profile.')
-    }
-    if (key === 'preferredSpace' && typeof value !== 'string') {
-      throw new Error('Invalid preferred space in backup profile.')
-    }
+    let value = profile[key]
+    if (legacy && key === 'cryptoForexRate' && typeof value === 'string'
+      && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)) value = Number(value)
+    if (!validateBackupProfileValue(key, value)) throw new Error(`Invalid ${key} in backup profile.`)
     assertJsonValue(value, 'backup profile')
     result[key] = value
   }
@@ -67,7 +60,7 @@ export function portableBackupProfile(profile) {
 }
 
 /** Only explicitly included collections can participate in replacement. */
-export function normalizeBackupData(raw, { requireIds = false } = {}) {
+export function normalizeBackupData(raw, { requireIds = false, legacy = false, uid } = {}) {
   if (!isPlainRecord(raw)) throw new Error('Unrecognized backup structure.')
   const normalized = {}
   for (const col of BACKUP_COLLECTION_KEYS) {
@@ -75,19 +68,28 @@ export function normalizeBackupData(raw, { requireIds = false } = {}) {
     const rows = raw[col]
     if (!Array.isArray(rows)) throw new Error(`Invalid ${col} collection in backup.`)
     const ids = new Set()
-    normalized[col] = rows.map(row => {
+    normalized[col] = rows.map((row, index) => {
       if (!isPlainRecord(row)) throw new Error(`Invalid record in ${col}.`)
       assertJsonValue(row, col)
       const id = owns(row, '_id') ? row._id : row.id
+      if (owns(row, 'id') && row.id !== undefined && !isDocumentId(row.id)) throw new Error(`Invalid document id in ${col}.`)
       if (id !== undefined && !isDocumentId(id)) throw new Error(`Invalid document id in ${col}.`)
       if (id === undefined && requireIds) throw new Error(`Missing document id in ${col}.`)
       if (id !== undefined && ids.has(id)) throw new Error(`Duplicate document id in ${col}.`)
       if (id !== undefined) ids.add(id)
-      return row
+      let validated
+      try {
+        validated = validateBackupRow(col, row, { legacy })
+      } catch (error) {
+        // Report the collection and position without showing sensitive record
+        // content or letting malformed data silently turn into an empty row.
+        throw new Error(`${error.message} Review ${col} record #${index + 1}${id ? ` (ID ${id})` : ''}.`)
+      }
+      return col === 'receipts' ? sanitizeReceiptReferences(validated, uid) : validated
     })
   }
   if (owns(raw, 'profile')) {
-    const profile = portableBackupProfile(raw.profile)
+    const profile = portableBackupProfile(raw.profile, { legacy })
     // A legacy payload that contains only account metadata is not an empty
     // portable profile. An explicitly empty profile, however, is meaningful.
     if (Object.keys(raw.profile).length === 0 || Object.keys(profile).length > 0) normalized.profile = profile
@@ -132,9 +134,9 @@ export function buildBackupPayload(data = {}, profile) {
     const candidate = Object.fromEntries(BACKUP_PROFILE_KEYS
       .filter(key => owns(sourceProfile, key) && sourceProfile[key] !== undefined)
       .map(key => [key, serializeBackupSnapshot(sourceProfile[key])]))
-    input.profile = portableBackupProfile(candidate)
+    input.profile = portableBackupProfile(candidate, { legacy: true })
   }
-  const normalized = normalizeBackupData(input, { requireIds: true })
+  const normalized = normalizeBackupData(input, { requireIds: true, legacy: true })
   const counts = Object.fromEntries(BACKUP_COLLECTION_KEYS
     .filter(col => owns(normalized, col))
     .map(col => [col, normalized[col].length]))
@@ -193,11 +195,10 @@ export function parseBackupPayload(jsonText) {
       if (raw[key] === null) delete raw[key]
     }
   }
-  const normalized = normalizeBackupData(raw, { requireIds: version >= BACKUP_VERSION })
-  // Preserve date-like values from the old JSON serializer in the numeric
-  // format used by current Buhay instead of creating unusable Firestore maps.
-  const portable = version < BACKUP_VERSION ? normalizeLegacyTimestamps(normalized) : normalized
-  const totalRecords = BACKUP_COLLECTION_KEYS.reduce((sum, col) => sum + (normalized[col]?.length || 0), 0)
+  // Canonicalize recognized legacy timestamps before semantic validation.
+  const portable = normalizeBackupData(version < BACKUP_VERSION ? normalizeLegacyTimestamps(raw) : raw,
+    { requireIds: version >= BACKUP_VERSION, legacy: version < BACKUP_VERSION })
+  const totalRecords = BACKUP_COLLECTION_KEYS.reduce((sum, col) => sum + (portable[col]?.length || 0), 0)
   return {
     version,
     exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : null,
@@ -214,8 +215,8 @@ function sanitizeRestoreDoc(row) {
 }
 
 /** Resolve all IDs before writes; preserve IDs and legacy account references. */
-export function prepareBackupRestore(backup, createId) {
-  const normalized = normalizeBackupData(backup)
+export function prepareBackupRestore(backup, createId, { uid } = {}) {
+  const normalized = normalizeBackupData(backup, { uid })
   const prepared = {}
   for (const col of BACKUP_COLLECTION_KEYS) {
     if (!owns(normalized, col)) continue

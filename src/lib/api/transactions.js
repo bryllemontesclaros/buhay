@@ -5,7 +5,7 @@ import {
 } from 'firebase/firestore'
 import { deleteObject, ref as storageRef, uploadBytes } from 'firebase/storage'
 import { getAccountBalanceDelta, shouldAffectCurrentAccountBalance } from '../finance'
-import { getBillPeriodInfo, getBillPaidPeriods } from '../bills'
+import { getBillPeriodInfo, getBillPaidPeriods, parseBillDueDay } from '../bills'
 import { getMonthKey, normalizeDate, today } from '../utils'
 
 import {
@@ -99,6 +99,7 @@ export async function fsMarkBillPaid(uid, bill = {}, payment = {}, accounts = []
   if (!date) throw new Error('Payment date is required.')
 
   const period = getBillPeriodInfo(bill, payment.periodReferenceDate || today())
+  if (!period.key) throw new Error('Invalid bill due weekday. Review the bill in Recurring before marking it paid.')
   const requestedAccountId = payment.accountId || bill.accountId || ''
   let existingPayment = null
   if (!payment.skipExpense) {
@@ -133,6 +134,9 @@ export async function fsMarkBillPaid(uid, bill = {}, payment = {}, accounts = []
     const paymentSnap = paymentRef ? await transaction.get(paymentRef) : null
     const accountSnap = accountRef ? await transaction.get(accountRef) : null
     const billData = billSnap.exists() ? billSnap.data() : {}
+    const billFrequency = bill.freq || billData.freq || 'monthly'
+    const billDue = parseBillDueDay(bill.due ?? billData.due, billFrequency)
+    if (billDue === null) throw new Error('Invalid bill due day. Review the bill in Recurring before marking it paid.')
     const paidPeriods = billData.paidPeriods && typeof billData.paidPeriods === 'object' ? billData.paidPeriods : {}
     const priorPeriod = paidPeriods[period.key]
 
@@ -212,11 +216,11 @@ export async function fsMarkBillPaid(uid, bill = {}, payment = {}, accounts = []
     transaction.set(billRef, {
       name: bill.name || billData.name || 'Bill',
       amount: Number(bill.amount ?? billData.amount) || amount,
-      due: Number(bill.due ?? billData.due) || 1,
+      due: billDue,
       cat: bill.cat || billData.cat || 'Bills',
       subcat: bill.subcat || billData.subcat || 'Other',
       presetKey: bill.presetKey || billData.presetKey || '',
-      freq: bill.freq || billData.freq || 'monthly',
+      freq: billFrequency,
       accountId: bill.accountId || billData.accountId || '',
       autoDeduct: Boolean(bill.autoDeduct ?? billData.autoDeduct),
       type: 'bill',
