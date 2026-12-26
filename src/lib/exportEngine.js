@@ -1,4 +1,5 @@
 import { today } from './utils'
+import { buildBackupPayload, parseBackupPayload } from './backup'
 import {
   getCurrentBalance,
   getBuhayNetWorth,
@@ -7,21 +8,38 @@ import {
   getBuhayTotalSavings,
 } from './finance'
 
-/**
- * Escape a cell for CSV formatting adhering to RFC 4180
- */
-function escapeCsv(value) {
-  if (value === null || value === undefined) return '""'
-  const str = String(value)
-  return `"${str.replace(/"/g, '""')}"`
+/** Quote a CSV field and double embedded quotes (RFC 4180). */
+function quoteCsv(value) {
+  return `"${String(value).replace(/"/g, '""')}"`
 }
 
 /**
- * Format currency number for CSV reports
+ * Treat untrusted text as literal spreadsheet content, even when a formula
+ * marker follows leading whitespace, a control character or a format mark.
+ * Fullwidth markers can also be interpreted as formulas in some locales.
+ * Keep the original content after the text prefix; quoting alone isn't enough.
+ * CSV is for human viewing; the JSON backup keeps the original data unchanged.
  */
-function fmtNum(value) {
-  const num = Number(value) || 0
-  return num.toFixed(2)
+function escapeCsv(value) {
+  if (value == null) return '""'
+  const text = String(value)
+  const leading = text.match(/^[\s\p{Cc}\p{Cf}]*/u)[0]
+  const startsFormula = /^[=+\-@＝＋－＠]/u.test(text.slice(leading.length))
+  const startsControl = /[\p{Cc}\p{Cf}]/u.test(leading)
+  return quoteCsv(startsFormula || startsControl ? `'${text}` : text)
+}
+
+function finiteNumber(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : 0
+}
+
+/** Numeric columns accept only normalized finite numbers, not formula strings. */
+function numberCsv(value, format = 'fixed') {
+  const number = finiteNumber(value)
+  if (format === 'percentage') return quoteCsv(`${number}%`)
+  if (format === 'quantity') return quoteCsv(number)
+  return quoteCsv(number.toFixed(2))
 }
 
 /**
@@ -50,7 +68,7 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
   const liquidCash = getCurrentBalance(accountsList, debtsList)
   const totalDebts = getBuhayTotalDebts(accountsList, debtsList)
   const totalSavings = getBuhayTotalSavings(goalsList)
-  const netWorth = getBuhayNetWorth(accountsList, debtsList, goalsList, holdingsList)
+  const netWorth = getBuhayNetWorth(accountsList, debtsList, goalsList, holdingsList, null, profile?.cryptoPrices, profile?.cryptoForexRate)
 
   const lines = []
 
@@ -107,7 +125,7 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
         escapeCsv(tx.cat || ''),
         escapeCsv(tx.subcat || ''),
         escapeCsv(tx.accountName || tx.fromGoalName || tx.fromAccountName || tx.account || ''),
-        escapeCsv(fmtNum(tx.amount)),
+        numberCsv(tx.amount),
         escapeCsv(tx.unpaid ? 'Pending / Unpaid' : 'Completed / Paid'),
         escapeCsv(tx.recur || tx.frequency || 'One-time'),
         escapeCsv(tx.notes || tx.id || ''),
@@ -133,7 +151,7 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
         escapeCsv(acc.name || ''),
         escapeCsv(acc.type || 'Standard'),
         escapeCsv(acc.institution || acc.type || ''),
-        escapeCsv(fmtNum(acc.balance)),
+        numberCsv(acc.balance),
         escapeCsv(acc.excludeFromNetWorth ? 'No' : 'Yes'),
       ])
     })
@@ -159,7 +177,7 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
         escapeCsv(b.cat || b.subcat || 'Bill'),
         escapeCsv(b.due ? `Day ${b.due}` : (b.dueDate || '')),
         escapeCsv(b.freq || b.frequency || 'Monthly'),
-        escapeCsv(fmtNum(b.amount)),
+        numberCsv(b.amount),
         escapeCsv(b.autoPay ? 'Enabled' : 'Manual'),
       ])
     })
@@ -179,7 +197,7 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
     budgetsList.forEach(b => {
       lines.push([
         escapeCsv(b.cat || b.category || ''),
-        escapeCsv(fmtNum(b.limit || b.amount)),
+        numberCsv(b.limit || b.amount),
         escapeCsv(b.notes || ''),
       ])
     })
@@ -199,14 +217,14 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
     lines.push([escapeCsv('No savings goals recorded')])
   } else {
     goalsList.forEach(g => {
-      const target = Number(g.target) || 1
-      const current = Number(g.current) || 0
+      const target = finiteNumber(g.target) || 1
+      const current = finiteNumber(g.current)
       const pct = Math.min(100, Math.round((current / target) * 100))
       lines.push([
         escapeCsv(g.name || ''),
-        escapeCsv(fmtNum(g.target)),
-        escapeCsv(fmtNum(g.current)),
-        escapeCsv(`${pct}%`),
+        numberCsv(g.target),
+        numberCsv(g.current),
+        numberCsv(pct, 'percentage'),
         escapeCsv(g.targetDate || g.deadline || 'No target date'),
       ])
     })
@@ -228,9 +246,9 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
     debtsList.forEach(d => {
       lines.push([
         escapeCsv(d.name || ''),
-        escapeCsv(fmtNum(d.balance || d.amount)),
-        escapeCsv(d.apr ? `${d.apr}%` : '0%'),
-        escapeCsv(fmtNum(d.minPayment || 0)),
+        numberCsv(d.balance || d.amount),
+        numberCsv(d.apr || 0, 'percentage'),
+        numberCsv(d.minPayment || 0),
         escapeCsv(d.targetDate || 'Flexible'),
       ])
     })
@@ -250,15 +268,15 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
     lines.push([escapeCsv('No crypto holdings recorded')])
   } else {
     holdingsList.forEach(h => {
-      const qty = Number(h.qty) || 0
-      const price = Number(h.currentPrice) || 0
+      const qty = finiteNumber(h.qty)
+      const price = finiteNumber(h.currentPrice)
       const val = qty * price
       lines.push([
         escapeCsv(h.name || h.symbol || ''),
         escapeCsv(h.symbol || ''),
-        escapeCsv(qty.toString()),
-        escapeCsv(fmtNum(price)),
-        escapeCsv(fmtNum(val)),
+        numberCsv(qty, 'quantity'),
+        numberCsv(price),
+        numberCsv(val),
       ])
     })
   }
@@ -268,90 +286,12 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
   return csvContent
 }
 
-/**
- * Generate a clean, typed Version 3 JSON Backup payload
- */
-export function generateCleanJSONBackup(data = {}, profile = {}) {
-  return {
-    $schema: 'https://buhay.app/schemas/backup-v3.json',
-    version: 3,
-    exportedAt: new Date().toISOString(),
-    app: 'Buhay',
-    user: {
-      displayName: profile.name || profile.displayName || '',
-      email: profile.email || '',
-      currency: profile.currency || 'PHP',
-    },
-    counts: {
-      income: (data.income || []).length,
-      expenses: (data.expenses || []).length,
-      transfers: (data.transfers || []).length,
-      accounts: (data.accounts || []).length,
-      bills: (data.bills || []).length,
-      budgets: (data.budgets || []).length,
-      goals: (data.goals || []).length,
-      debts: (data.debts || []).length,
-      portfolioHoldings: (data.portfolioHoldings || []).length,
-    },
-    data: {
-      accounts: data.accounts || [],
-      income: data.income || [],
-      expenses: data.expenses || [],
-      transfers: data.transfers || [],
-      bills: data.bills || [],
-      budgets: data.budgets || [],
-      goals: data.goals || [],
-      debts: data.debts || [],
-      portfolioHoldings: data.portfolioHoldings || [],
-      receipts: data.receipts || [],
-      calendarEvents: data.calendarEvents || [],
-    },
-  }
+/** Generate a versioned portable JSON backup; absent collections remain absent. */
+export function generateCleanJSONBackup(data = {}, profile) {
+  return buildBackupPayload(data, profile)
 }
 
-/**
- * Safely parse and normalize an imported JSON backup (supports v1, v2, v3)
- */
+/** Parse older flat/enveloped backups and current v4 without inventing empty collections. */
 export function parseAndValidateBackup(jsonText) {
-  let parsed
-  try {
-    parsed = JSON.parse(jsonText)
-  } catch {
-    throw new Error('Invalid JSON format. Please upload a valid Buhay backup file.')
-  }
-
-  if (!parsed || typeof parsed !== 'object') {
-    throw new Error('Unrecognized backup structure.')
-  }
-
-  const raw = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed
-
-  const normalizeArray = arr => (Array.isArray(arr) ? arr.filter(Boolean) : [])
-
-  const normalized = {
-    accounts: normalizeArray(raw.accounts),
-    income: normalizeArray(raw.income),
-    expenses: normalizeArray(raw.expenses),
-    transfers: normalizeArray(raw.transfers),
-    bills: normalizeArray(raw.bills),
-    budgets: normalizeArray(raw.budgets),
-    goals: normalizeArray(raw.goals),
-    debts: normalizeArray(raw.debts),
-    portfolioHoldings: normalizeArray(raw.portfolioHoldings),
-    receipts: normalizeArray(raw.receipts),
-    calendarEvents: normalizeArray(raw.calendarEvents),
-  }
-
-  const totalRecords = Object.values(normalized).reduce((sum, arr) => sum + arr.length, 0)
-
-  if (totalRecords === 0) {
-    throw new Error('The backup file contains no valid financial records.')
-  }
-
-  return {
-    version: parsed.version || (parsed.$schema ? 3 : 2),
-    exportedAt: parsed.exportedAt || null,
-    totalRecords,
-    normalized,
-  }
+  return parseBackupPayload(jsonText)
 }

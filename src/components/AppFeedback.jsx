@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import styles from './AppFeedback.module.css'
+import { isCurrentAppFeedbackSession } from '../lib/appFeedback'
 
 const DEFAULT_TOAST = {
   title: 'Heads up',
@@ -17,7 +18,9 @@ const DEFAULT_CONFIRM = {
   tone: 'default',
 }
 
-export default function AppFeedback() {
+export default function AppFeedback({ sessionToken, recoveryOnly = false }) {
+  const recoveryRef = useRef(recoveryOnly)
+  recoveryRef.current = recoveryOnly
   const [toast, setToast] = useState(null)
   const [confirmState, setConfirmState] = useState(null)
   const timerRef = useRef(null)
@@ -67,16 +70,18 @@ export default function AppFeedback() {
   }
 
   function resolveConfirm(answer) {
-    confirmResolveRef.current?.(answer)
+    confirmResolveRef.current?.(answer && isCurrentAppFeedbackSession(sessionToken))
     confirmResolveRef.current = null
     setConfirmState(null)
   }
 
   useEffect(() => {
-    window.__buhayFeedbackReady = true
+    if (!isCurrentAppFeedbackSession(sessionToken)) return undefined
+    window.__buhayFeedbackSession = sessionToken
 
     function handleNotify(event) {
-      const detail = { ...DEFAULT_TOAST, ...(event.detail || {}) }
+      if (event.detail?.session !== sessionToken || !isCurrentAppFeedbackSession(sessionToken)) return
+      const detail = { ...DEFAULT_TOAST, ...(event.detail || {}), ...(recoveryRef.current ? { action: null } : {}) }
       clearTimer()
       setToast(detail)
       const duration = detail.duration || (detail.action ? 6000 : 4000)
@@ -84,23 +89,35 @@ export default function AppFeedback() {
     }
 
     function handleConfirm(event) {
+      if (event.detail?.session !== sessionToken || !isCurrentAppFeedbackSession(sessionToken)) {
+        event.detail?.resolve?.(false)
+        return
+      }
       confirmResolveRef.current?.(false)
       confirmResolveRef.current = event.detail?.resolve || null
       setConfirmState({ ...DEFAULT_CONFIRM, ...(event.detail || {}) })
     }
 
+    function handleSessionChange() {
+      if (isCurrentAppFeedbackSession(sessionToken)) return
+      dismissToast()
+      resolveConfirm(false)
+    }
+
+    window.addEventListener('buhay:feedback-session-change', handleSessionChange)
     window.addEventListener('buhay:notify', handleNotify)
     window.addEventListener('buhay:confirm', handleConfirm)
 
     return () => {
-      window.__buhayFeedbackReady = false
+      if (window.__buhayFeedbackSession === sessionToken) window.__buhayFeedbackSession = null
       clearTimer()
       confirmResolveRef.current?.(false)
       confirmResolveRef.current = null
+      window.removeEventListener('buhay:feedback-session-change', handleSessionChange)
       window.removeEventListener('buhay:notify', handleNotify)
       window.removeEventListener('buhay:confirm', handleConfirm)
     }
-  }, [])
+  }, [sessionToken])
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -113,15 +130,16 @@ export default function AppFeedback() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [confirmState, toast])
 
-  const actions = Array.isArray(toast?.action)
+  const actions = recoveryOnly ? [] : Array.isArray(toast?.action)
     ? toast.action
     : (toast?.action ? [toast.action] : [])
 
   async function handleAction(action) {
+    if (recoveryRef.current || !isCurrentAppFeedbackSession(sessionToken)) return
     try {
       await action?.onClick?.()
     } finally {
-      dismissToast()
+      if (isCurrentAppFeedbackSession(sessionToken)) dismissToast()
     }
   }
 

@@ -1,11 +1,16 @@
 import { useEffect, useState, createContext, useContext, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
-import { onAuthStateChanged } from 'firebase/auth'
+import { onAuthStateChanged, signOut } from 'firebase/auth'
 import { auth, db } from './lib/firebase'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { PageLoader } from './components/Loading'
 import AppFeedback from './components/AppFeedback'
 import ErrorBoundary from './components/ErrorBoundary'
+import { beginAppFeedbackSession, getAppFeedbackSession } from './lib/appFeedback'
+import { createUidGenerationGuard } from './lib/accountHydration'
+import { getAccountDeletionState, subscribeAccountDeletion } from './lib/accountDeletion'
+import { discardUnownedCryptoCache } from './lib/crypto'
+import { withOfflineQueueLogout, forgetOfflineDeviceTrustOnSessionChange } from './lib/offlineQueue'
 
 function safeLazy(importFn) {
   return lazy(() => {
@@ -80,37 +85,115 @@ function consumeAuthFlash() {
  * Queries Firestore users/{uid}/profile/main to check if the user profile exists.
  * @returns {{ready: boolean, user: import('firebase/auth').User|null, isNew: boolean}}
  */
+const AUTH_LOADING = { ready: false, user: null, isNew: false, profileError: false, deletionPending: false }
+
 function useAuth() {
-  const [state, setState] = useState({ ready: false, user: null, isNew: false })
+  const [state, setState] = useState(AUTH_LOADING)
+  const [feedbackSession, setFeedbackSession] = useState(getAppFeedbackSession)
+  const [, setDeletionRevision] = useState(0)
+  useEffect(() => subscribeAccountDeletion(() => setDeletionRevision(revision => revision + 1)), [])
 
   useEffect(() => {
     let unsubProfile = null
-    const unsubAuth = onAuthStateChanged(auth, u => {
+    let previousUid = auth.currentUser?.uid ?? null
+    let observedAuth = false
+    const guard = createUidGenerationGuard(() => auth.currentUser?.uid)
+    const unsubAuth = onAuthStateChanged(auth, user => {
+      const nextUid = user?.uid ?? null
+      if ((auth.currentUser?.uid ?? null) !== nextUid) return
+      // Reauthentication within the same account must not remount the active
+      // recovery form or cancel its pending confirmation.
+      if (observedAuth && previousUid === nextUid) return
+      observedAuth = true
+      const isCurrent = guard.begin(user?.uid)
+      if (!isCurrent()) return
+      setFeedbackSession(beginAppFeedbackSession(user?.uid))
+      // Unmount the previous user's protected subtree immediately, not after
+      // the next account's profile subscription eventually resolves.
+      setState(user ? AUTH_LOADING : { ...AUTH_LOADING, ready: true })
+      if (previousUid && previousUid !== nextUid) {
+        // Cross-tab sign-out/account switches lose prior device consent, but
+        // must not silently discard financial mutations that are still queued.
+        try { forgetOfflineDeviceTrustOnSessionChange(previousUid) } catch {}
+      }
+      previousUid = nextUid
       if (unsubProfile) {
         unsubProfile()
         unsubProfile = null
       }
-      if (u) {
-        unsubProfile = onSnapshot(doc(db, 'users', u.uid, 'profile', 'main'), snap => {
-          setState({ ready: true, user: u, isNew: !snap.exists() })
-        }, () => {
-          setState({ ready: true, user: u, isNew: false })
+      if (!user) return
+      unsubProfile = onSnapshot(doc(db, 'users', user.uid, 'profile', 'main'), { includeMetadataChanges: true }, snap => {
+        if (!isCurrent()) return
+        // An offline cache miss is not evidence that onboarding is required.
+        const localDeletion = getAccountDeletionState(user.uid)
+        if (!snap.exists() && snap.metadata.fromCache && localDeletion === 'idle') {
+          if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            setState(current => isCurrent() ? { ...AUTH_LOADING, ready: true, user, profileError: true } : current)
+          }
+          return
+        }
+        setState(current => {
+          if (!isCurrent()) return current
+          const deletionPending = snap.exists()
+            ? snap.data()?.deletionPending === true
+            : localDeletion !== 'idle' || (current.user?.uid === user.uid && current.deletionPending)
+          return { ready: true, user, isNew: !snap.exists() && !deletionPending, profileError: false, deletionPending }
         })
-      } else {
-        setState({ ready: true, user: null, isNew: false })
-      }
+      }, () => {
+        if (!isCurrent()) return
+        setState(current => isCurrent() ? { ...AUTH_LOADING, ready: true, user, profileError: true, deletionPending: current.user?.uid === user.uid && current.deletionPending } : current)
+      })
     })
     return () => {
+      guard.close()
       unsubAuth()
       if (unsubProfile) unsubProfile()
     }
   }, [])
 
-  return state
+  // Defensive render-time check as async auth events may be batched by React.
+  const currentState = state.user && state.user.uid !== auth.currentUser?.uid ? AUTH_LOADING : state
+  const localDeletion = currentState.user ? getAccountDeletionState(currentState.user.uid) : 'idle'
+  const deletionRecovery = localDeletion !== 'idle' ? localDeletion : (currentState.deletionPending ? 'needs-retry' : 'idle')
+  return {
+    ...currentState,
+    isNew: deletionRecovery === 'idle' && currentState.isNew,
+    profileError: deletionRecovery === 'idle' && currentState.profileError,
+    feedbackSession, deletionRecovery,
+  }
+}
+
+function AccountUnavailable({ user }) {
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
+  async function logout() {
+    if (loggingOut || !user?.uid || auth.currentUser?.uid !== user.uid) return
+    setLoggingOut(true)
+    setLogoutError('')
+    try {
+      await withOfflineQueueLogout(user.uid, [], () => {
+        if (auth.currentUser?.uid !== user.uid) throw new Error('Account changed during logout.')
+        return signOut(auth)
+      })
+    } catch {
+      setLogoutError('Could not log out. Please try again.')
+    } finally {
+      setLoggingOut(false)
+    }
+  }
+  return (
+    <div role="alert" style={{ padding: 24, textAlign: 'center' }}>
+      <h1>Could not load your account</h1>
+      <p>Your account data will stay hidden until we can verify it. Check your connection and try again.</p>
+      <button type="button" disabled={loggingOut} onClick={() => window.location.reload()}>Try again</button>
+      <button type="button" disabled={loggingOut} onClick={logout}>{loggingOut ? 'Logging out...' : 'Log out'}</button>
+      {logoutError && <p>{logoutError}</p>}
+    </div>
+  )
 }
 
 // Global Context to avoid duplicate onAuthStateChanged subscriptions and Firestore calls across route mounts
-const AuthContext = createContext({ ready: false, user: null, isNew: false })
+const AuthContext = createContext(AUTH_LOADING)
 
 /**
  * Route guard component for handling authentication page views (login, signup).
@@ -119,32 +202,31 @@ const AuthContext = createContext({ ready: false, user: null, isNew: false })
 function AuthRoute() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { ready, user, isNew } = useContext(AuthContext)
-  const [authFlash, setAuthFlash] = useState(null)
-  const [flashReady, setFlashReady] = useState(false)
+  const { ready, user, isNew, profileError } = useContext(AuthContext)
+  const [flash, setFlash] = useState({ uid: null, value: null })
+  const flashReady = Boolean(user && flash.uid === user.uid)
+  const authFlash = flashReady ? flash.value : null
 
   useEffect(() => {
-    if (!ready) return
-    if (!user) {
-      setAuthFlash(null)
-      setFlashReady(false)
+    if (!ready || !user || profileError) {
+      setFlash({ uid: null, value: null })
       return
     }
-
-    setAuthFlash(consumeAuthFlash())
-    setFlashReady(true)
-  }, [ready, user])
+    setFlash({ uid: user.uid, value: consumeAuthFlash() })
+  }, [ready, user?.uid, profileError])
 
   useEffect(() => {
-    if (ready && user && !isNew && flashReady) {
+    if (ready && user && !isNew && !profileError && flashReady) {
       navigate('/app', { replace: true, state: location.state })
     }
-  }, [ready, user, isNew, flashReady, navigate, location.state])
+  }, [ready, user, isNew, profileError, flashReady, navigate, location.state])
 
+  if (ready && profileError) return <AccountUnavailable user={user} />
   if (!ready || (user && !flashReady)) return <PageLoader />
   if (user && isNew) {
     return (
       <Onboarding
+        key={user.uid}
         user={user}
         notice={authFlash?.message || ''}
         onDone={() => navigate('/app', { replace: true, state: location.state })}
@@ -169,7 +251,7 @@ function AuthRoute() {
 function ProtectedRoute() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { ready, user, isNew } = useContext(AuthContext)
+  const { ready, user, isNew, profileError, deletionRecovery } = useContext(AuthContext)
 
   useEffect(() => {
     if (ready && !user) {
@@ -178,20 +260,25 @@ function ProtectedRoute() {
   }, [ready, user, navigate, location.state])
 
   if (!ready) return <PageLoader />
+  if (profileError) return <AccountUnavailable user={user} />
   if (!user) return <PageLoader message="Redirecting to login..." />
   if (isNew) {
     return (
       <Onboarding
+        key={user.uid}
         user={user}
         onDone={() => navigate('/app', { replace: true, state: location.state })}
       />
     )
   }
-  return <AppShell user={user} />
+  return <AppShell key={user.uid} user={user} deletionRecovery={deletionRecovery} />
 }
 
 export default function App() {
   const authState = useAuth()
+  useEffect(() => {
+    try { discardUnownedCryptoCache(window.localStorage) } catch {}
+  }, [])
 
   return (
     <ErrorBoundary>
@@ -207,7 +294,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
-        <AppFeedback />
+        <AppFeedback key={authState.feedbackSession.generation} sessionToken={authState.feedbackSession} recoveryOnly={authState.deletionRecovery !== 'idle'} />
       </AuthContext.Provider>
     </ErrorBoundary>
   )

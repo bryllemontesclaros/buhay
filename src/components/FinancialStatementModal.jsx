@@ -78,7 +78,7 @@ export default function FinancialStatementModal({ data = {}, profile = {}, symbo
   const liquidCash = getCurrentBalance(accountsList, debtsList)
   const totalDebts = getBuhayTotalDebts(accountsList, debtsList)
   const totalSavings = getBuhayTotalSavings(goalsList)
-  const netWorth = getBuhayNetWorth(accountsList, debtsList, goalsList, holdingsList)
+  const netWorth = getBuhayNetWorth(accountsList, debtsList, goalsList, holdingsList, null, profile?.cryptoPrices, profile?.cryptoForexRate)
 
   // Category breakdown calculation
   const categoryBreakdown = useMemo(() => {

@@ -7,6 +7,19 @@ function toLocalDate(value = new Date()) {
   return normalized ? new Date(`${normalized}T00:00:00`) : new Date()
 }
 
+export function isWeeklyBillFrequency(freq) {
+  return freq === 'weekly' || freq === 'bi-weekly'
+}
+
+// Explicit numeric zero is Sunday, not a missing due date. Blank/invalid
+// weekdays must be corrected rather than silently reassigned to Monday.
+export function parseBillDueDay(value, freq = 'monthly') {
+  if ((typeof value !== 'number' && typeof value !== 'string') || !String(value).trim()) return null
+  const due = Number(value)
+  const weekly = isWeeklyBillFrequency(freq)
+  return Number.isInteger(due) && due >= (weekly ? 0 : 1) && due <= (weekly ? 6 : 31) ? due : null
+}
+
 function clampDueDay(year, monthIndex, dueDay) {
   const lastDay = new Date(year, monthIndex + 1, 0).getDate()
   return Math.min(Math.max(Number(dueDay) || 1, 1), lastDay)
@@ -25,9 +38,10 @@ export function getBillDueDate(bill = {}, referenceDate = new Date()) {
   }
   const base = toLocalDate(referenceDate)
   const freq = bill.freq || 'monthly'
-  const due = Number(bill.due) || 1
+  const due = isWeeklyBillFrequency(freq) ? parseBillDueDay(bill.due, freq) : Number(bill.due) || 1
 
-  if (freq === 'weekly' || freq === 'bi-weekly') {
+  if (isWeeklyBillFrequency(freq)) {
+    if (due === null) return ''
     const currentDow = base.getDay()
     const diff = due - currentDow
     const targetDate = new Date(base.getTime() + diff * 86400000)
@@ -49,7 +63,8 @@ export function getBillDueDate(bill = {}, referenceDate = new Date()) {
 
 export function getBillOccurrencesForMonth(bill = {}, year, month) {
   const freq = bill.freq || 'monthly'
-  const due = Number(bill.due) || 1
+  const due = isWeeklyBillFrequency(freq) ? parseBillDueDay(bill.due, freq) : Number(bill.due) || 1
+  if (due === null) return []
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const dates = []
 
@@ -87,7 +102,8 @@ export function getBillOccurrencesForMonth(bill = {}, year, month) {
 }
 
 export function getBillPeriodKey(bill = {}, referenceDate = new Date()) {
-  return `${bill.freq || 'monthly'}_${getBillDueDate(bill, referenceDate)}`
+  const dueDate = getBillDueDate(bill, referenceDate)
+  return dueDate ? `${bill.freq || 'monthly'}_${dueDate}` : ''
 }
 
 export function getBillPaidPeriods(bill = {}) {
@@ -108,6 +124,7 @@ export function getBillPaidPeriods(bill = {}) {
 
 export function getBillPeriodPayment(bill = {}, referenceDate = new Date()) {
   const key = getBillPeriodKey(bill, referenceDate)
+  if (!key) return { key, payment: null }
   const periods = getBillPaidPeriods(bill)
   if (periods[key]) return { key, payment: periods[key] }
 
@@ -163,6 +180,10 @@ export function isBillPaidForPeriod(bill = {}, referenceDate = new Date()) {
 export function getBillPeriodInfo(bill = {}, referenceDate = new Date()) {
   const dueDate = getBillDueDate(bill, referenceDate)
   const key = getBillPeriodKey(bill, referenceDate)
+  if (!dueDate) {
+    // Keep the existing row visible for correction without falsely marking it due.
+    return { key, dueDate: '', daysUntil: Infinity, paid: false, status: 'upcoming', label: 'Invalid due weekday — review bill' }
+  }
   const paid = isBillPaidForPeriod(bill, referenceDate)
   const now = toLocalDate(referenceDate)
   const due = toLocalDate(dueDate)
@@ -493,7 +514,13 @@ export function getVirtualBills(data = {}) {
     if (explicitBillIds.has(`virtual-tx-${latest._id}`)) return
 
     let dueDay = 15
-    if (latest.date) {
+    if (isWeeklyBillFrequency(latest.recur)) {
+      // Virtual bills derive their weekday from the source schedule date;
+      // no persisted manual bill is rewritten.
+      const sourceDate = normalizeDate(latest.date)
+      const weekday = sourceDate ? new Date(`${sourceDate}T00:00:00`).getDay() : null
+      dueDay = Number.isInteger(weekday) ? weekday : null
+    } else if (latest.date) {
       const day = parseInt(String(latest.date).slice(-2), 10)
       if (Number.isFinite(day) && day >= 1 && day <= 31) dueDay = day
     }
@@ -516,7 +543,7 @@ export function getVirtualBills(data = {}) {
     const currentPeriodKey = getBillPeriodKey({ due: dueDay, freq: latest.recur || 'monthly' }, today())
     const currentMonthKey = getMonthKey(today())
     const hasCurrentMonthTx = chain.some(tx => tx.date && getMonthKey(tx.date) === currentMonthKey)
-    if (hasCurrentMonthTx) {
+    if (hasCurrentMonthTx && currentPeriodKey) {
       paidPeriods[currentPeriodKey] = {
         paidAt: latest.createdAt || Date.now(),
         amount: latest.amount,

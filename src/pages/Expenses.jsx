@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { fsAddTransaction, fsDeleteTransaction } from '../lib/firestore'
 import { getDefaultTransactionDraft } from '../lib/transactionOptions'
 import { getBillingCycleOptions } from '../lib/billingCycles'
-import { confirmDeleteApp, notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { fmt, today, RECUR_OPTIONS, validateAmount } from '../lib/utils'
 import styles from './Page.module.css'
 
@@ -16,6 +16,7 @@ function getExpenseDraft(accounts = []) {
 }
 
 export default function Expenses({ user, data, symbol }) {
+  const { confirmDeleteApp, notifyApp } = createAccountFeedback(user?.uid)
   const s = symbol || '₱'
   const [form, setForm] = useState(() => getExpenseDraft(data.accounts))
 

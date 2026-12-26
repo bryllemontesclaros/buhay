@@ -17,7 +17,7 @@ import {
 } from '../lib/finance'
 import { fsAddTransaction, fsClearDailyBalanceOverrideAudited, fsClearMonthStartBalance, fsDeleteTransaction, fsDeleteTransfer, fsSetDailyBalanceOverrideAudited, fsSetTransactionPaymentStatus, fsUpdate, fsUpdateTransaction, fsTransferAccounts } from '../lib/firestore'
 import { applyBalanceOverridesToForecast, getTransactionImpact } from '../lib/forecast'
-import { confirmApp, notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import {
   formatRecurringDateLabel,
   getRecurringActionKey,
@@ -48,6 +48,8 @@ import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
 import ModalShell from '../components/ui/ModalShell'
 import { triggerHaptic, playHapticTick } from '../lib/gestures'
+import { createOfflineTransactionId } from '../lib/offlineQueue'
+import { initializeComposerAccountId, resolveComposerAccountId, composerAccountIsLinked, getComposerSubmitId, tryBeginTransactionSubmit, endTransactionSubmit, getComposerAccountError } from '../lib/transactionComposerState'
 
 function normalizeAmountInput(value) {
   const cleaned = value.replace(/[^\d.]/g, '')
@@ -95,7 +97,7 @@ function formatCompactCellBalance(value) {
   return `${sign}${Math.round(absoluteValue)}`
 }
 
-function getEmptyForm(type = 'income', defaultAccountId = '') {
+function getEmptyForm(type = 'income', defaultAccountId) {
   return { ...getDefaultTransactionDraft(type), accountId: defaultAccountId, paymentStatus: 'paid', billingCycle: 'auto' }
 }
 
@@ -127,6 +129,7 @@ function hasLoggedRecurringCycle(entries = [], tx = {}) {
 }
 
 export default function Calendar({ user, data, profile = {}, symbol, privacyMode = false, onTogglePrivacy = () => {}, onSelectedDateChange, onPayBill }) {
+  const { confirmApp, notifyApp } = createAccountFeedback(user?.uid)
   const s = symbol || '₱'
   const now = new Date()
   const currentYear = now.getFullYear()
@@ -135,11 +138,13 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth())
   const [selected, setSelected] = useState(null)
-  const defaultAccountId = data?.accounts?.[0]?._id || ''
+  const defaultAccountId = data?.accounts?.[0]?._id
   const [showModal, setShowModal] = useState(false)
   const [modalType, setModalType] = useState('income')
   const [editTx, setEditTx] = useState(null)
   const [form, setForm] = useState(() => getEmptyForm('income', defaultAccountId))
+  const resolvedFormAccountId = resolveComposerAccountId(form.accountId, defaultAccountId)
+  const formAccountIsLinked = composerAccountIsLinked(resolvedFormAccountId, editTx)
   const [showPresetBrowser, setShowPresetBrowser] = useState(false)
   const [descTouched, setDescTouched] = useState(false)
   const [formError, setFormError] = useState('')
@@ -167,6 +172,8 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   }, [data?.portfolioHoldings, profile?.cryptoPrices, profile?.cryptoForexRate])
 
   const navLock = useRef(false)
+  const submitLockRef = useRef(false)
+  const submitAttemptRef = useRef(null)
   const feedbackTimerRef = useRef(null)
   const selectedDayRef = useRef(null)
   const transactionModalRef = useRef(null)
@@ -224,6 +231,12 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   }, [balanceOverrideLog, selected])
 
   const accountList = useMemo(() => (Array.isArray(data?.accounts) ? data.accounts : []), [data?.accounts])
+  const missingComposerAccountError = getComposerAccountError(resolvedFormAccountId, accountList)
+  // Preserve a removed account's selection in the controlled select so the
+  // user can explicitly select the ledger-only option (even with no accounts).
+  const composerAccountList = missingComposerAccountError
+    ? [...accountList, { _id: resolvedFormAccountId, name: 'Account no longer available', type: 'Select another account' }]
+    : accountList
   const incomeList = useMemo(() => (Array.isArray(data?.income) ? data.income : []), [data?.income])
   const expenseList = useMemo(() => (Array.isArray(data?.expenses) ? data.expenses : []), [data?.expenses])
   const transferList = useMemo(() => (Array.isArray(data?.transfers) ? data.transfers : []), [data?.transfers])
@@ -880,7 +893,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
 
   function closeSelectedDay() {
     playTick()
-    if (dayBalanceSaving || recurringDateSaving) return
+    if (dayBalanceSaving || recurringDateSaving || submitLockRef.current) return
     if (recurringDateTarget) {
       closeRecurringDateEditor()
       return
@@ -900,6 +913,8 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   }
 
   function openComposer(type = 'income') {
+    if (submitLockRef.current) return
+    submitAttemptRef.current = null
     playTick()
     focusProxyRef.current?.focus({ preventScroll: true })
     const nextDraft = getEmptyForm(type, defaultAccountId)
@@ -1029,18 +1044,17 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   function switchComposerType(nextType) {
     playTick()
     if (nextType === modalType) return
-    const nextDraft = getEmptyForm(nextType, form.accountId || defaultAccountId)
+    const nextDraft = getEmptyForm(nextType, initializeComposerAccountId(form.accountId, defaultAccountId))
     setModalType(nextType)
     setShowPresetBrowser(false)
-    setForm({
-      ...nextDraft,
-      accountId: form.accountId || defaultAccountId,
-    })
+    setForm(nextDraft)
     setDescTouched(false)
     setFormError('')
   }
 
   function openEdit(tx) {
+    if (submitLockRef.current) return
+    submitAttemptRef.current = null
     playTick()
     const nextType = tx.type || 'income'
     const nextCat = sanitizeTransactionCategory(nextType, tx.cat)
@@ -1076,7 +1090,9 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
     amountInputRef.current?.focus()
   }
 
-  function closeTransactionEditor() {
+  function closeTransactionEditor(force = false) {
+    if (submitLockRef.current && force !== true) return
+    submitAttemptRef.current = null
     setShowModal(false)
     setEditTx(null)
     setModalType('income')
@@ -1225,6 +1241,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   }
 
   async function handleSave() {
+    if (submitLockRef.current) return
     playTick()
     const amount = parseFloat(form.amount)
     const targetDate = editTx?.date || selected
@@ -1236,46 +1253,49 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
       setFormError('Pick a date on the calendar before saving.')
       return
     }
-    
-    const trimmedDesc = form.desc.trim()
-    const targetAccId = form.accountId || defaultAccountId
-    const targetAccount = accountLookup[targetAccId] || null
-    const isCreditCard = targetAccount?.type === 'Credit Card'
-    const ccExtra = isCreditCard ? { billingCycle: form.billingCycle || 'auto' } : {}
-
-    if (editTx) {
-      const col = editTx.type === 'income' ? 'income' : 'expenses'
-      fsUpdateTransaction(user.uid, col, editTx, {
-        desc: trimmedDesc,
-        amount,
-        cat: form.cat,
-        subcat: form.subcat,
-        presetKey: form.presetKey || '',
-        recur: form.recur,
-        paymentStatus: form.paymentStatus,
-        accountId: targetAccId,
-        accountBalanceLinked: Boolean(targetAccId),
-        ...ccExtra,
-      }, data.accounts).catch(err => console.error(err))
-    } else {
-      const col = modalType === 'income' ? 'income' : 'expenses'
-      fsAddTransaction(user.uid, col, {
-        desc: trimmedDesc,
-        amount,
-        date: selected,
-        cat: form.cat,
-        subcat: form.subcat,
-        presetKey: form.presetKey || '',
-        recur: form.recur,
-        type: modalType,
-        paymentStatus: form.paymentStatus,
-        accountId: targetAccId,
-        accountBalanceLinked: Boolean(targetAccId),
-        ...ccExtra,
-      }, data.accounts).catch(err => console.error(err))
+    if (missingComposerAccountError) {
+      setFormError(missingComposerAccountError)
+      return
     }
-    showEntryFeedback(buildEntryFeedback())
-    closeTransactionEditor()
+    if (!tryBeginTransactionSubmit(submitLockRef)) return
+    setFormSaving(true)
+    setFormError('')
+
+    try {
+      const targetAccId = resolvedFormAccountId
+      const targetAccount = accountLookup[targetAccId] || null
+      const isCreditCard = targetAccount?.type === 'Credit Card'
+      const common = {
+        desc: form.desc.trim(),
+        amount,
+        cat: form.cat,
+        subcat: form.subcat,
+        presetKey: form.presetKey || '',
+        recur: form.recur,
+        paymentStatus: form.paymentStatus,
+        accountId: targetAccId,
+        accountBalanceLinked: formAccountIsLinked,
+        ...(isCreditCard ? { billingCycle: form.billingCycle || 'auto' } : {}),
+      }
+
+      if (editTx) {
+        const col = editTx.type === 'income' ? 'income' : 'expenses'
+        await fsUpdateTransaction(user.uid, col, editTx, common, data.accounts)
+      } else {
+        const col = modalType === 'income' ? 'income' : 'expenses'
+        const payload = { ...common, date: targetDate, type: modalType }
+        const transactionId = getComposerSubmitId(submitAttemptRef, [user.uid, col], payload, createOfflineTransactionId)
+        await fsAddTransaction(user.uid, col, payload, data.accounts, transactionId)
+      }
+      showEntryFeedback(buildEntryFeedback())
+      closeTransactionEditor(true)
+    } catch (error) {
+      console.error(error)
+      setFormError('Could not save this transaction. Please check your connection and try again.')
+    } finally {
+      endTransactionSubmit(submitLockRef)
+      setFormSaving(false)
+    }
   }
 
   async function handleDelete(tx) {
@@ -1419,7 +1439,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
         type: tx.type,
         paymentStatus: 'paid',
         accountId,
-        accountBalanceLinked: Boolean(accountId),
+        accountBalanceLinked: composerAccountIsLinked(accountId, tx),
         recurrenceSourceId: tx._sourceId,
         recurrenceOccurrenceKey: normalizeDate(tx._occurrenceKey || tx.date),
         source: 'recurrence-log',
@@ -1467,7 +1487,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
     }
     if (actionKey && pendingRecurringActions[actionKey]) return
 
-    const accountId = tx.accountId || data.accounts[0]?._id || ''
+    const accountId = tx.accountId || ''
 
     try {
       if (actionKey) {
@@ -1484,7 +1504,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
         type: tx.type,
         paymentStatus: 'paid',
         accountId,
-        accountBalanceLinked: Boolean(accountId),
+        accountBalanceLinked: composerAccountIsLinked(accountId, tx),
         recurrenceSourceId: tx._sourceId,
         recurrenceOccurrenceKey: occurrenceKey,
         source: 'recurrence-pay-now',
@@ -1560,7 +1580,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
         type: tx.type,
         paymentStatus: 'paid',
         accountId,
-        accountBalanceLinked: Boolean(accountId),
+        accountBalanceLinked: composerAccountIsLinked(accountId, tx),
         recurrenceSourceId: tx._sourceId,
         recurrenceOccurrenceKey: occurrenceKey,
         source: 'recurrence-custom-date',
@@ -1607,15 +1627,29 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   }
 
   async function handleGoalUpdate(goal) {
-    const value = parseFloat(goalInput)
-    if (Number.isNaN(value)) return
-    if (value < 0) {
-      notifyApp({ title: 'Check saved amount', message: 'Savings progress cannot be below zero.', tone: 'warning' })
+    const value = Number(goalInput)
+    if (!String(goalInput).trim() || !Number.isFinite(value) || value < 0) {
+      notifyApp({ title: 'Check saved amount', message: 'Enter a valid savings amount of zero or more.', tone: 'warning' })
       return
     }
-    await fsUpdate(user.uid, 'goals', goal._id, { current: Math.min(goal.target, value) })
-    setEditGoalId(null)
-    setGoalInput('')
+    const target = Number(goal.target)
+    if (!Number.isFinite(target) || target < 0) {
+      notifyApp({ title: 'Check goal target', message: 'Review the goal target in Savings before updating its progress.', tone: 'warning' })
+      return
+    }
+    const next = Math.min(target, value)
+    const pocketBalance = Number(goal.pocketBalance) || 0
+    if (next < pocketBalance) {
+      notifyApp({ title: 'Move money out first', message: 'Current saved cannot be less than money moved from an account. Transfer money out or adjust the goal target in Savings first.', tone: 'warning' })
+      return
+    }
+    try {
+      await fsUpdate(user.uid, 'goals', goal._id, { current: next })
+      setEditGoalId(null)
+      setGoalInput('')
+    } catch {
+      notifyApp({ title: 'Save failed', message: 'Could not update your savings progress. Please try again.', tone: 'error' })
+    }
   }
 
   const selectedIncome = selected ? allIncome.filter(tx => normalizeDate(tx.date) === selected) : []
@@ -1726,23 +1760,23 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   }, [forecastMap, selected, form.amount, form.paymentStatus, modalType, hasManualBalanceOnSelectedDay, nextManualBalanceDate])
   const accountHint = useMemo(() => {
     const targetDate = normalizeDate(editTx?.date || selected)
-    const selectedAccount = accountLookup[form.accountId]
+    const selectedAccount = accountLookup[resolvedFormAccountId]
 
     if (!accountList.length) {
       return 'Add an account first if you want calendar entries to update current balances automatically.'
     }
-    if (!form.accountId) {
+    if (!resolvedFormAccountId) {
       return 'No account selected. This entry will stay in the ledger only and will not change current account balances.'
     }
 
     const isCreditCard = String(selectedAccount?.type || '').toLowerCase() === 'credit card'
     const ccAction = modalType === 'income' ? 'reduce outstanding debt' : 'increase outstanding debt'
 
+    if (!formAccountIsLinked) {
+      return `${selectedAccount?.name || 'Selected account'} is a reference only. This entry will not affect current account balances.`
+    }
     if (form.paymentStatus === 'unpaid') {
       return `${selectedAccount?.name || 'Selected account'} is linked, but this entry will not change balances until you mark it paid.`
-    }
-    if (editTx && !editTx.accountBalanceLinked) {
-      return `${selectedAccount?.name || 'Selected account'} will become linked when you save, so balances can stay in sync from here.`
     }
 
     let baseMsg = ''
@@ -1756,21 +1790,21 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
       return `💳 ${baseMsg} Mapped to a Credit Card: this will ${ccAction} by ${s}${form.amount || '0.00'}.`
     }
     return baseMsg
-  }, [accountLookup, accountList.length, editTx, form.accountId, form.paymentStatus, selected, todayStr, modalType, s, form.amount])
+  }, [accountLookup, accountList.length, editTx, resolvedFormAccountId, formAccountIsLinked, form.paymentStatus, selected, todayStr, modalType, s, form.amount])
 
   const balanceImpact = useMemo(() => {
     const targetDate = normalizeDate(editTx?.date || selected)
     const isPaid = String(form.paymentStatus || 'paid').toLowerCase() !== 'unpaid'
-    const hasAccount = Boolean(form.accountId)
-    const affectsBalances = Boolean(isPaid && hasAccount)
+    const hasAccount = Boolean(resolvedFormAccountId)
+    const affectsBalances = Boolean(isPaid && formAccountIsLinked)
     const appliesNow = Boolean(affectsBalances && targetDate && targetDate <= todayStr)
     const appliesLater = Boolean(affectsBalances && targetDate && targetDate > todayStr)
 
-    const accountLabel = hasAccount ? (accountLookup[form.accountId]?.name || 'Selected account') : 'Ledger only'
+    const accountLabel = hasAccount ? (accountLookup[resolvedFormAccountId]?.name || 'Selected account') : 'Ledger only'
     const affectsLabel = affectsBalances ? (appliesNow ? 'Yes (now)' : appliesLater ? 'Yes (on date)' : 'Yes') : 'No'
 
     const prevAccountId = editTx?.accountId || ''
-    const nextAccountId = form.accountId || ''
+    const nextAccountId = resolvedFormAccountId
     const prevAccountLabel = prevAccountId ? (accountLookup[prevAccountId]?.name || 'Previous account') : 'Ledger only'
     const nextAccountLabel = nextAccountId ? (accountLookup[nextAccountId]?.name || 'Selected account') : 'Ledger only'
 
@@ -1788,7 +1822,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
       accountLabel,
       meta,
     }
-  }, [accountHint, accountLookup, editTx, form.accountId, form.paymentStatus, selected, todayStr])
+  }, [accountHint, accountLookup, editTx, resolvedFormAccountId, formAccountIsLinked, form.paymentStatus, selected, todayStr])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -1803,9 +1837,9 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   }, [selected, year, month])
 
   useEffect(() => {
-    if (!showModal || editTx || form.accountId || !defaultAccountId) return
-    setForm(current => ({ ...current, accountId: defaultAccountId }))
-  }, [defaultAccountId, editTx, form.accountId, showModal])
+    if (!showModal || editTx || !defaultAccountId) return
+    setForm(current => current.accountId != null ? current : { ...current, accountId: defaultAccountId })
+  }, [defaultAccountId, editTx, showModal])
 
   useEffect(() => {
     return () => {
@@ -1817,7 +1851,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
     if (onSelectedDateChange) onSelectedDateChange(selected || '')
   }, [selected, onSelectedDateChange])
 
-  const currentModalAccount = accountLookup[form.accountId || defaultAccountId] || null
+  const currentModalAccount = accountLookup[resolvedFormAccountId] || null
   const isCurrentModalCreditCard = currentModalAccount?.type === 'Credit Card'
   const calendarBillingCycleOptions = useMemo(() => {
     if (!isCurrentModalCreditCard || !currentModalAccount) return []
@@ -2414,7 +2448,9 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                           <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                             <input
                               type="number"
-                              min="0"
+                              min={Math.max(0, Number(goal.pocketBalance) || 0)}
+                              step="any"
+                              aria-label="Updated saved total"
                               value={goalInput}
                               onChange={event => setGoalInput(event.target.value)}
                               placeholder="Updated saved total"
@@ -3108,7 +3144,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
         switchComposerType={switchComposerType}
         s={s}
         amountInputRef={amountInputRef}
-        form={form}
+        form={{ ...form, accountId: resolvedFormAccountId }}
         set={set}
         normalizeAmountInput={normalizeAmountInput}
         visibleQuickPresets={visibleQuickPresets}
@@ -3118,7 +3154,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
         showPresetBrowser={showPresetBrowser}
         setShowPresetBrowser={setShowPresetBrowser}
         presetGroups={presetGroups}
-        accountList={accountList}
+        accountList={composerAccountList}
         isCurrentModalCreditCard={isCurrentModalCreditCard}
         calendarBillingCycleOptions={calendarBillingCycleOptions}
         selectedPreset={selectedPreset}

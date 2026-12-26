@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { fsCompleteOnboarding } from '../lib/firestore'
-import { notifyApp } from '../lib/appFeedback'
-import { CURRENCIES, RECUR_OPTIONS, fmt, today } from '../lib/utils'
+import { createAccountFeedback } from '../lib/appFeedback'
+import { CURRENCIES, fmt, today } from '../lib/utils'
+import { buildOnboardingBaseline } from '../lib/onboardingBaseline'
 import styles from './Onboarding.module.css'
 import BrandLogo from '../components/BrandLogo'
 
@@ -36,29 +37,28 @@ function createDefaultAccount(id, name, type, color, balance = '') {
 }
 
 export default function Onboarding({ user, onComplete }) {
+  const { notifyApp } = createAccountFeedback(user?.uid)
   const [step, setStep] = useState(0)
   const [currency, setCurrency] = useState('PHP')
   const [accounts, setAccounts] = useState([])
   const [bills, setBills] = useState([])
   const [saving, setSaving] = useState(false)
+  const [attemptedAccounts, setAttemptedAccounts] = useState(false)
+  const [attemptedBills, setAttemptedBills] = useState(false)
+  const nextRowId = useRef(0)
+  const saveInFlightRef = useRef(false)
 
   const curr = CURRENCIES.find(c => c.code === currency) || CURRENCIES[0]
   const symbol = curr.symbol
 
-  const totalStartingBalance = useMemo(() => {
-    return accounts.reduce((sum, acc) => sum + (Number(acc.balance) || 0), 0)
-  }, [accounts])
-
-  const totalMonthlyBills = useMemo(() => {
-    return bills
-      .filter(b => b.type === 'expense')
-      .reduce((sum, b) => sum + (Number(b.amount) || 0), 0)
-  }, [bills])
+  const todayKey = today()
+  const baseline = useMemo(() => buildOnboardingBaseline(accounts, bills, todayKey), [accounts, bills, todayKey])
+  const { startingLiquidity, openingNetWorth, liquidAccountCount, monthlyExpenses, monthlyIncome } = baseline
 
   const currentStepKey = STEPS[step]
 
   function addAccount(preset) {
-    const newId = `acc-${Date.now()}`
+    const newId = `acc-${Date.now()}-${nextRowId.current++}`
     setAccounts(currAccs => [
       ...currAccs,
       createDefaultAccount(newId, preset.name, preset.type, preset.color, ''),
@@ -76,7 +76,7 @@ export default function Onboarding({ user, onComplete }) {
   }
 
   function addBill(preset) {
-    const newId = `bill-${Date.now()}`
+    const newId = `bill-${Date.now()}-${nextRowId.current++}`
     setBills(currBills => [
       ...currBills,
       {
@@ -101,69 +101,33 @@ export default function Onboarding({ user, onComplete }) {
     )
   }
 
+  function validateAccountStep() {
+    setAttemptedAccounts(true)
+    if (Object.keys(baseline.accountErrors).length) {
+      notifyApp('Check your account names and starting balances.', { type: 'error' })
+      return false
+    }
+    return true
+  }
+
+  function validateBillStep() {
+    setAttemptedBills(true)
+    if (Object.keys(baseline.billErrors).length) {
+      notifyApp('Check your bill and income descriptions, amounts, and pay/due days.', { type: 'error' })
+      return false
+    }
+    return true
+  }
+
   async function handleFinish() {
-    if (saving) return
+    if (saveInFlightRef.current) return
+    const validated = buildOnboardingBaseline(accounts, bills, today())
+    if (!validateAccountStep()) { setStep(1); return }
+    if (!validateBillStep()) { setStep(2); return }
+    saveInFlightRef.current = true
     setSaving(true)
 
     try {
-      const formattedAccounts = accounts
-        .filter(acc => acc.name.trim())
-        .map(acc => ({
-          _id: acc.id,
-          name: acc.name.trim(),
-          type: acc.type,
-          color: acc.color,
-          balance: Number(acc.balance) || 0,
-        }))
-
-      const formattedBills = bills
-        .filter(b => b.desc.trim() && Number(b.amount) > 0)
-        .filter(b => b.type !== 'income')
-        .map(b => ({
-          _id: b.id,
-          name: b.desc.trim(),
-          desc: b.desc.trim(),
-          amount: Number(b.amount) || 0,
-          due: Number(b.due) || 1,
-          recur: b.recur || 'monthly',
-          type: b.type || 'expense',
-          cat: b.cat || 'General',
-        }))
-
-      const formattedIncome = bills
-        .filter(b => b.type === 'income' && b.desc.trim() && Number(b.amount) > 0)
-        .map(b => {
-          const day = Math.min(31, Math.max(1, Number(b.due) || 1))
-          const now = new Date(`${today()}T00:00:00`)
-          let year = now.getFullYear()
-          let month = now.getMonth()
-          const makeDate = (y, m) => {
-            const lastDay = new Date(y, m + 1, 0).getDate()
-            return `${y}-${String(m + 1).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`
-          }
-          if (makeDate(year, month) < today()) {
-            month += 1
-            if (month > 11) {
-              month = 0
-              year += 1
-            }
-          }
-          const date = makeDate(year, month)
-          return {
-            _id: b.id,
-            desc: b.desc.trim(),
-            amount: Number(b.amount),
-            date,
-            startDate: date,
-            recur: b.recur || 'monthly',
-            type: 'income',
-            active: true,
-            isRecurringTemplate: true,
-            paymentStatus: 'unpaid',
-            accountBalanceLinked: false,
-          }
-        })
-
       const payload = {
         profile: {
           currency,
@@ -171,18 +135,21 @@ export default function Onboarding({ user, onComplete }) {
           email: user?.email || '',
           onboardedAt: Date.now(),
         },
-        accounts: formattedAccounts,
-        bills: formattedBills,
-        income: formattedIncome,
+        accounts: validated.accounts,
+        bills: validated.bills,
+        income: validated.income,
       }
 
       await fsCompleteOnboarding(user.uid, payload)
-      notifyApp('Your money view is ready.', { type: 'success' })
-      if (onComplete) onComplete()
     } catch (err) {
+      saveInFlightRef.current = false
       notifyApp('Failed to initialize setup. Please try again.', { type: 'error' })
       setSaving(false)
+      return
     }
+    // Keep the guard locked after the seed succeeds until onboarding unmounts.
+    notifyApp('Your money view is ready.', { type: 'success' })
+    if (onComplete) onComplete()
   }
 
   return (
@@ -261,7 +228,7 @@ export default function Onboarding({ user, onComplete }) {
             <div className={styles.stepWrap}>
               <div className={styles.kicker}>Step 2 of 4</div>
               <h1 className={styles.stepTitle}>Add your starting accounts</h1>
-              <p className={styles.stepSub}>Enter the opening balances you want to track. These establish your day 1 net worth and starting cash runway.</p>
+              <p className={styles.stepSub}>Enter opening balances, including 0 or negative balances. For credit cards, enter the positive amount you owe. Remove any accounts you do not want to track.</p>
 
               <div className={styles.presetChipWrap}>
                 <span className={styles.presetLabel}>Quick Add:</span>
@@ -289,6 +256,8 @@ export default function Onboarding({ user, onComplete }) {
                         value={acc.name}
                         onChange={e => updateAccount(acc.id, 'name', e.target.value)}
                         aria-label="Account name"
+                        aria-invalid={Boolean(attemptedAccounts && baseline.accountErrors[acc.id]?.name)}
+                        aria-describedby={attemptedAccounts && baseline.accountErrors[acc.id] ? `account-error-${acc.id}` : undefined}
                       />
                       <div className={styles.balanceInputWrap}>
                         <span className={styles.currencyPrefix}>{symbol}</span>
@@ -296,12 +265,22 @@ export default function Onboarding({ user, onComplete }) {
                           id={`account-balance-${acc.id}`}
                           type="number"
                           className={styles.inputBalance}
-                          placeholder="0.00"
+                          placeholder={acc.type === 'Credit Card' ? 'Amount owed' : '0.00'}
+                          min={acc.type === 'Credit Card' ? '0' : undefined}
+                          step="any"
+                          inputMode="decimal"
                           value={acc.balance}
                           onChange={e => updateAccount(acc.id, 'balance', e.target.value)}
-                          aria-label={`${acc.name || 'Account'} starting balance`}
+                          aria-label={`${acc.name || 'Account'} ${acc.type === 'Credit Card' ? 'amount owed' : 'starting balance'}`}
+                          aria-invalid={Boolean(attemptedAccounts && baseline.accountErrors[acc.id]?.balance)}
+                          aria-describedby={attemptedAccounts && baseline.accountErrors[acc.id] ? `account-error-${acc.id}` : undefined}
                         />
                       </div>
+                      {attemptedAccounts && baseline.accountErrors[acc.id] && (
+                        <p id={`account-error-${acc.id}`} role="alert" style={{ flexBasis: '100%', color: 'var(--expense)', fontSize: 12 }}>
+                          {Object.values(baseline.accountErrors[acc.id]).join(' ')}
+                        </p>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -317,14 +296,14 @@ export default function Onboarding({ user, onComplete }) {
               </div>
 
               <div className={styles.insightCard}>
-                <div className={styles.insightLabel}>Total Starting Balance</div>
-                <div className={styles.insightValue}>{fmt(totalStartingBalance, symbol)}</div>
-                <div className={styles.insightSub}>Your starting liquidity across {accounts.length} account{accounts.length === 1 ? '' : 's'}.</div>
+                <div className={styles.insightLabel}>Starting Liquidity</div>
+                <div className={styles.insightValue}>{fmt(startingLiquidity, symbol)}</div>
+                <div className={styles.insightSub}>Across {liquidAccountCount} cash, bank or e-wallet account{liquidAccountCount === 1 ? '' : 's'}. Opening net worth: {fmt(openingNetWorth, symbol)}. Only valid entries are included.</div>
               </div>
 
               <div className={styles.actionBar}>
                 <button type="button" className={styles.btnSkip} onClick={() => setStep(0)}>← Back</button>
-                <button type="button" className={styles.btnNext} onClick={() => setStep(2)}>
+                <button type="button" className={styles.btnNext} onClick={() => { if (validateAccountStep()) setStep(2) }}>
                   Next: Recurring Bills →
                 </button>
               </div>
@@ -335,7 +314,7 @@ export default function Onboarding({ user, onComplete }) {
             <div className={styles.stepWrap}>
               <div className={styles.kicker}>Step 3 of 4</div>
               <h1 className={styles.stepTitle}>Add recurring bills & commitments</h1>
-              <p className={styles.stepSub}>Add only the income and bills you want included in your forecast.</p>
+              <p className={styles.stepSub}>Add the monthly income and bills you want included in your forecast. You can add other payment schedules after setup.</p>
 
               <div className={styles.presetChipWrap}>
                 <span className={styles.presetLabel}>Quick Add:</span>
@@ -364,6 +343,8 @@ export default function Onboarding({ user, onComplete }) {
                         value={bill.desc}
                         onChange={e => updateBill(bill.id, 'desc', e.target.value)}
                         aria-label="Bill description"
+                        aria-invalid={Boolean(attemptedBills && baseline.billErrors[bill.id]?.desc)}
+                        aria-describedby={attemptedBills && baseline.billErrors[bill.id] ? `bill-error-${bill.id}` : undefined}
                       />
                       <div className={styles.billDueWrap}>
                         <label htmlFor={`bill-due-${bill.id}`}>{bill.type === 'income' ? 'Pay Day:' : 'Due Day:'}</label>
@@ -372,10 +353,13 @@ export default function Onboarding({ user, onComplete }) {
                           type="number"
                           min="1"
                           max="31"
+                          step="1"
                           className={styles.inputDue}
                           value={bill.due}
                           onChange={e => updateBill(bill.id, 'due', e.target.value)}
                           aria-label={`${bill.desc || (bill.type === 'income' ? 'Income' : 'Bill')} ${bill.type === 'income' ? 'pay' : 'due'} day of month`}
+                          aria-invalid={Boolean(attemptedBills && baseline.billErrors[bill.id]?.due)}
+                          aria-describedby={attemptedBills && baseline.billErrors[bill.id] ? `bill-error-${bill.id}` : undefined}
                         />
                       </div>
                       <div className={styles.balanceInputWrap}>
@@ -385,11 +369,21 @@ export default function Onboarding({ user, onComplete }) {
                           type="number"
                           className={styles.inputBalance}
                           placeholder="0.00"
+                          min="0"
+                          step="any"
+                          inputMode="decimal"
                           value={bill.amount}
                           onChange={e => updateBill(bill.id, 'amount', e.target.value)}
                           aria-label={`${bill.desc || 'Bill'} amount`}
+                          aria-invalid={Boolean(attemptedBills && baseline.billErrors[bill.id]?.amount)}
+                          aria-describedby={attemptedBills && baseline.billErrors[bill.id] ? `bill-error-${bill.id}` : undefined}
                         />
                       </div>
+                      {attemptedBills && baseline.billErrors[bill.id] && (
+                        <p id={`bill-error-${bill.id}`} role="alert" style={{ flexBasis: '100%', color: 'var(--expense)', fontSize: 12 }}>
+                          {Object.values(baseline.billErrors[bill.id]).join(' ')}
+                        </p>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -406,13 +400,13 @@ export default function Onboarding({ user, onComplete }) {
 
               <div className={styles.insightCard}>
                 <div className={styles.insightLabel}>Estimated Monthly Fixed Outflows</div>
-                <div className={styles.insightValue}>{fmt(totalMonthlyBills, symbol)} / mo</div>
-                <div className={styles.insightSub}>Automatically mapped onto your 30-day cashflow runway.</div>
+                <div className={styles.insightValue}>{fmt(monthlyExpenses, symbol)} / mo</div>
+                <div className={styles.insightSub}>Monthly recurring income: {fmt(monthlyIncome, symbol)}. Only valid entries are included.</div>
               </div>
 
               <div className={styles.actionBar}>
                 <button type="button" className={styles.btnSkip} onClick={() => setStep(1)}>← Back</button>
-                <button type="button" className={styles.btnNext} onClick={() => setStep(3)}>
+                <button type="button" className={styles.btnNext} onClick={() => { if (validateBillStep()) setStep(3) }}>
                   Review Cockpit →
                 </button>
               </div>
@@ -429,25 +423,25 @@ export default function Onboarding({ user, onComplete }) {
                 <div className={styles.reviewCard}>
                   <div className={styles.reviewLabel}>Default Currency</div>
                   <div className={styles.reviewValue}>{curr.code} ({curr.symbol})</div>
-                  <div className={styles.reviewSub}>All reports formatted in {curr.name}</div>
+                  <div className={styles.reviewSub}>All reports formatted in {curr.label}</div>
                 </div>
 
                 <div className={styles.reviewCard}>
                   <div className={styles.reviewLabel}>Starting Liquidity</div>
-                  <div className={styles.reviewValue}>{fmt(totalStartingBalance, symbol)}</div>
-                  <div className={styles.reviewSub}>Across {accounts.length} active account{accounts.length === 1 ? '' : 's'}</div>
+                  <div className={styles.reviewValue}>{fmt(startingLiquidity, symbol)}</div>
+                  <div className={styles.reviewSub}>Across {liquidAccountCount} liquid account{liquidAccountCount === 1 ? '' : 's'}. Opening net worth: {fmt(openingNetWorth, symbol)}.</div>
                 </div>
 
                 <div className={styles.reviewCard}>
                   <div className={styles.reviewLabel}>Monthly Fixed Commitments</div>
-                  <div className={styles.reviewValue}>{fmt(totalMonthlyBills, symbol)} / mo</div>
-                  <div className={styles.reviewSub}>{bills.filter(b => b.type !== 'income').length} recurring expense{bills.filter(b => b.type !== 'income').length === 1 ? '' : 's'} mapped</div>
+                  <div className={styles.reviewValue}>{fmt(monthlyExpenses, symbol)} / mo</div>
+                  <div className={styles.reviewSub}>{baseline.bills.length} recurring expense{baseline.bills.length === 1 ? '' : 's'} mapped. Monthly income: {fmt(monthlyIncome, symbol)} ({baseline.income.length} scheduled).</div>
                 </div>
 
                 <div className={styles.reviewCard}>
                   <div className={styles.reviewLabel}>Initial Runway Buffer</div>
                   <div className={styles.reviewValue}>
-                    {totalMonthlyBills > 0 ? `${(totalStartingBalance / totalMonthlyBills).toFixed(1)} Months` : 'Add expenses'}
+                    {monthlyExpenses > 0 ? `${(startingLiquidity / monthlyExpenses).toFixed(1)} Months` : 'Add expenses'}
                   </div>
                   <div className={styles.reviewSub}>Based on starting liquid balance vs fixed burn</div>
                 </div>
@@ -469,7 +463,7 @@ export default function Onboarding({ user, onComplete }) {
               </div>
 
               <div className={styles.actionBar}>
-                <button type="button" className={styles.btnSkip} onClick={() => setStep(2)}>← Back</button>
+                <button type="button" className={styles.btnSkip} onClick={() => setStep(2)} disabled={saving}>← Back</button>
               </div>
             </div>
           )}

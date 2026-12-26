@@ -3,7 +3,8 @@
  * Gives full control over asset prices with zero API rate-limits, zero latency, and 100% exact math.
  */
 
-export const CACHE_KEY = 'buhay_crypto_prices_v7'
+const UNOWNED_CRYPTO_CACHE_KEYS = ['buhay_crypto_prices_v6', 'buhay_crypto_prices_v7']
+const EMPTY_CRYPTO_PRICES = Object.freeze({})
 export const DEFAULT_FOREX_RATE = 61.718 // USD to PHP standard rate
 
 export const POPULAR_CRYPTO_COINS = [
@@ -80,40 +81,21 @@ export const COIN_GRADIENTS = {
   optimism: 'linear-gradient(135deg, #ff0420, #b80214)',
 }
 
-/**
- * Get stored user crypto prices from localStorage.
- */
-export function getCachedPrices() {
-  if (typeof window === 'undefined') return null
-  try {
-    const raw = localStorage.getItem(CACHE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw)
-    if (parsed && typeof parsed.data === 'object') {
-      return parsed
-    }
-  } catch (err) {
-    console.warn('[crypto] Failed to read prices:', err)
+/** Manual prices belong to the authenticated user's cloud profile. */
+export function getAccountCryptoPreferences(profile = {}) {
+  const prices = profile?.cryptoPrices
+  const rate = Number(profile?.cryptoForexRate)
+  return {
+    prices: prices && typeof prices === 'object' && !Array.isArray(prices) ? prices : EMPTY_CRYPTO_PRICES,
+    forexRate: Number.isFinite(rate) && rate > 0 ? rate : DEFAULT_FOREX_RATE,
   }
-  return null
 }
 
-/**
- * Save user crypto prices to localStorage.
- */
-export function setCachedPrices(data, forexRate = DEFAULT_FOREX_RATE) {
-  if (typeof window === 'undefined' || !data) return
-  try {
-    localStorage.setItem(
-      CACHE_KEY,
-      JSON.stringify({
-        data,
-        forexRate: forexRate || DEFAULT_FOREX_RATE,
-        timestamp: Date.now(),
-      })
-    )
-  } catch (err) {
-    console.warn('[crypto] Failed to save prices:', err)
+// Old cache versions had no UID/provenance. Never read or migrate them into
+// the active user's profile. Existing cloud prices are untouched.
+export function discardUnownedCryptoCache(storage) {
+  for (const key of UNOWNED_CRYPTO_CACHE_KEYS) {
+    try { storage?.removeItem(key) } catch {}
   }
 }
 

@@ -15,6 +15,7 @@ import {
 } from '../lib/transactionOptions'
 import { formatDisplayDate, RECUR_OPTIONS, today } from '../lib/utils'
 import { getBillingCycleOptions } from '../lib/billingCycles'
+import { initializeComposerAccountId, resolveComposerAccountId, composerAccountIsLinked, getComposerSubmitId, tryBeginTransactionSubmit, endTransactionSubmit, getComposerAccountError } from '../lib/transactionComposerState'
 import styles from './QuickAdd.module.css'
 
 function normalizeAmountInput(value) {
@@ -36,7 +37,7 @@ function isRetryableNetworkError(error) {
 }
 
 
-export default function QuickAdd({ user, profile = {}, accounts = [], debts = [], symbol, onClose, onTypeChange, defaultType = 'expense', defaultDate, initialEntry = null }) {
+export default function QuickAdd({ user, profile = {}, accounts = [], debts = [], symbol, onClose, onSaved, onSavingChange, submitLockRef: parentSubmitLockRef, onTypeChange, defaultType = 'expense', defaultDate, initialEntry = null }) {
   const s = symbol || '₱'
   const initialType = initialEntry?.type || defaultType
   const initialDraft = getDefaultTransactionDraft(initialType)
@@ -61,7 +62,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
   const [descTouched, setDescTouched] = useState(Boolean(initialEntry?.desc))
   const [entryDate, setEntryDate] = useState(initialEntry?.date || defaultDate || today())
   const [recur, setRecur] = useState(initialEntry?.recur || '')
-  const [accountId, setAccountId] = useState(initialEntry?.accountId || defaultAccountId)
+  const [accountId, setAccountId] = useState(() => initializeComposerAccountId(initialEntry?.accountId, defaultAccountId))
   const [billingCycle, setBillingCycle] = useState(initialEntry?.billingCycle || 'auto')
   const [paymentStatus, setPaymentStatus] = useState(initialEntry?.paymentStatus || 'paid')
   const [showPresetBrowser, setShowPresetBrowser] = useState(Boolean(initialPresetKey))
@@ -69,10 +70,30 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
   const isIncome = type === 'income'
-  const selectedAccount = accounts.find(account => account._id === accountId) || null
+  const resolvedAccountId = resolveComposerAccountId(accountId, defaultAccountId)
+  const selectedAccount = accounts.find(account => account._id === resolvedAccountId) || null
+  const missingAccountError = getComposerAccountError(resolvedAccountId, accounts)
   const isCreditCardAccount = selectedAccount?.type === 'Credit Card'
   const amountRef = useRef(null)
   const advancedRef = useRef(null)
+  const localSubmitLockRef = useRef(false)
+  const submitLockRef = parentSubmitLockRef || localSubmitLockRef
+  const submitAttemptRef = useRef(null)
+  const resetTimerRef = useRef(null)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (resetTimerRef.current !== null) {
+        clearTimeout(resetTimerRef.current)
+        resetTimerRef.current = null
+        endTransactionSubmit(submitLockRef)
+        onSavingChange?.(false)
+      }
+    }
+  }, [submitLockRef, onSavingChange])
 
   useLayoutEffect(() => {
     amountRef.current?.focus()
@@ -102,8 +123,10 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
   }, [user?.uid, accounts])
 
   useEffect(() => {
-    if (!accountId && defaultAccountId) setAccountId(defaultAccountId)
-  }, [accountId, defaultAccountId])
+    if (defaultAccountId) {
+      setAccountId(current => initializeComposerAccountId(current, defaultAccountId))
+    }
+  }, [defaultAccountId])
 
   useEffect(() => {
     onTypeChange?.(type)
@@ -210,7 +233,9 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
   }
 
   async function handleSave() {
-    if (!amount || Number.parseFloat(amount) <= 0) {
+    if (submitLockRef.current) return
+    const numericAmount = Number.parseFloat(amount)
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       setError('Enter a valid amount before saving.')
       return
     }
@@ -218,14 +243,20 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
       setError('Pick a date before saving this entry.')
       return
     }
+    if (missingAccountError) {
+      setError(missingAccountError)
+      return
+    }
+    if (!tryBeginTransactionSubmit(submitLockRef)) return
     setSaving(true)
+    onSavingChange?.(true)
     setError('')
     try {
       const col = type === 'income' ? 'income' : 'expenses'
       const trimmedDesc = desc.trim()
       const payload = {
         desc: trimmedDesc,
-        amount: parseFloat(amount),
+        amount: numericAmount,
         date: entryDate,
         cat,
         subcat,
@@ -233,14 +264,14 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
         recur,
         type,
         paymentStatus,
-        accountId,
-        accountBalanceLinked: Boolean(accountId),
+        accountId: resolvedAccountId,
+        accountBalanceLinked: composerAccountIsLinked(resolvedAccountId, initialEntry),
         ...(isCreditCardAccount ? { billingCycle: billingCycle || 'auto' } : {}),
       }
-      const transactionId = createOfflineTransactionId()
+      const transactionId = getComposerSubmitId(submitAttemptRef, [user.uid, col], payload, createOfflineTransactionId)
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        if (!enqueueOfflineTransaction(user.uid, col, payload, transactionId)) {
+        if (!(await enqueueOfflineTransaction(user.uid, col, payload, transactionId))) {
           throw new Error('Could not save this entry offline. Please try again when connected.')
         }
       } else {
@@ -248,15 +279,21 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
           await fsAddTransaction(user.uid, col, payload, accounts, transactionId)
         } catch (err) {
           if (!isRetryableNetworkError(err)) throw err
-          console.error('Network failed while saving transaction. Queueing offline:', err)
-          if (!enqueueOfflineTransaction(user.uid, col, payload, transactionId)) {
+          console.warn('Network failed while saving a transaction; offering offline storage.')
+          if (!(await enqueueOfflineTransaction(user.uid, col, payload, transactionId))) {
             throw new Error('The connection failed and this entry could not be saved offline.')
           }
         }
       }
 
+      if (!mountedRef.current) {
+        endTransactionSubmit(submitLockRef)
+        onSavingChange?.(false)
+        return
+      }
       setDone(true)
-      setTimeout(() => {
+      resetTimerRef.current = setTimeout(() => {
+        resetTimerRef.current = null
         const resetDraft = getDefaultTransactionDraft(type)
         setAmount('')
         setDesc(resetDraft.desc)
@@ -267,13 +304,21 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
         setRecur('')
         setBillingCycle('auto')
         setPaymentStatus('paid')
-        setAccountId(defaultAccountId)
+        setAccountId(initializeComposerAccountId(undefined, defaultAccountId))
         if (!defaultDate) setEntryDate(today())
         setDone(false)
         setSaving(false)
-        if (onClose) onClose()
+        submitAttemptRef.current = null
+        endTransactionSubmit(submitLockRef)
+        onSavingChange?.(false)
+        // Only a completed online write or successfully persisted offline
+        // enqueue takes this path. User dismissal goes through the guard.
+        ;(onSaved || onClose)?.()
       }, 600)
     } catch (err) {
+      endTransactionSubmit(submitLockRef)
+      onSavingChange?.(false)
+      if (!mountedRef.current) return
       setSaving(false)
       setDone(false)
       setError(err?.message || 'Could not save this entry right now. Check your connection and try again.')
@@ -290,7 +335,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
       onKeyDown={e => {
         if (e.key === 'Escape' && onClose) {
           e.preventDefault()
-          onClose()
+          if (!submitLockRef.current) onClose()
         }
       }}
     >
@@ -300,6 +345,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
           type="button"
           className={`${styles.typeTab} ${!isIncome ? styles.typeTabExpense : ''}`}
           onClick={() => switchType('expense')}
+          disabled={saving}
           aria-pressed={!isIncome}
         >
           Expense
@@ -308,6 +354,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
           type="button"
           className={`${styles.typeTab} ${isIncome ? styles.typeTabIncome : ''}`}
           onClick={() => switchType('income')}
+          disabled={saving}
           aria-pressed={isIncome}
         >
           Income
@@ -324,6 +371,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
           aria-label="Amount"
           placeholder="0.00"
           value={amount}
+          disabled={saving}
           onChange={handleAmountChange}
           onKeyDown={e => {
             if (e.key === 'Enter' && amount && Number.parseFloat(amount) > 0) {
@@ -341,6 +389,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
           className={styles.descInput}
           placeholder={isIncome ? 'What is this income? (e.g. Salary)' : 'What did you buy? (e.g. Lunch)'}
           value={desc}
+          disabled={saving}
           onChange={e => {
             setDesc(e.target.value)
             setDescTouched(true)
@@ -367,6 +416,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
                   type="button"
                   className={`${styles.quickCat} ${active ? styles.quickCatActive : ''}`}
                   onClick={() => applyPresetSelection(preset.key)}
+                  disabled={saving}
                 >
                   <span>{preset.label}</span>
                 </button>
@@ -388,6 +438,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
               type="date"
               className={`${styles.fieldControl} ${styles.dateFieldNative}`}
               value={entryDate}
+              disabled={saving}
               aria-label="Date"
               onChange={event => {
                 setEntryDate(event.target.value)
@@ -400,13 +451,15 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
           <span className={styles.fieldLabel}>Account</span>
           <select
             className={styles.fieldControl}
-            value={accountId}
+            value={resolvedAccountId}
+            disabled={saving}
             onChange={event => {
               setAccountId(event.target.value)
               setError('')
             }}
           >
             <option value="">No account selected</option>
+            {missingAccountError && <option value={resolvedAccountId} disabled>Account no longer available</option>}
             {accounts.map(account => (
               <option key={account._id} value={account._id}>
                 {account.name} · {account.type}
@@ -420,6 +473,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
             <select
               className={styles.fieldControl}
               value={billingCycle}
+              disabled={saving}
               onChange={event => setBillingCycle(event.target.value)}
             >
               {billingCycleOptions.map(opt => (
@@ -467,6 +521,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
             <select
               className={styles.fieldControl}
               value={cat}
+              disabled={saving}
               onChange={handleCategoryChange}
             >
               {categories.map(c => (
@@ -479,6 +534,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
             <select
               className={styles.fieldControl}
               value={subcat}
+              disabled={saving}
               onChange={handleSubcategoryChange}
             >
               {subcategories.map(sc => (
@@ -491,6 +547,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
             <select
               className={styles.fieldControl}
               value={paymentStatus}
+              disabled={saving}
               onChange={event => {
                 setPaymentStatus(event.target.value)
                 setError('')
@@ -505,6 +562,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
             <select
               className={styles.fieldControl}
               value={recur}
+              disabled={saving}
               onChange={event => {
                 setRecur(event.target.value)
                 setError('')
@@ -527,7 +585,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
           className={styles.saveBtn}
           style={{ background: done ? 'var(--accent)' : color, color: isIncome || done ? 'var(--accent-contrast, #09090b)' : '#ffffff' }}
           onClick={handleSave}
-          disabled={done || saving || !entryDate || !amount || Number.parseFloat(amount) <= 0}
+          disabled={done || saving || !entryDate || !Number.isFinite(Number.parseFloat(amount)) || Number.parseFloat(amount) <= 0}
         >
           {done ? '✓ Saved!' : saving ? 'Saving...' : `${isIncome ? 'Add income' : 'Add expense'} · ${s}${amount || '0.00'}`}
         </button>

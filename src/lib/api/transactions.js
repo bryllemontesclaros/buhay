@@ -1,12 +1,12 @@
 import { db, storage } from '../firebase'
 import {
   collection, addDoc, deleteDoc, updateDoc, setDoc, deleteField,
-  doc, query, orderBy, onSnapshot, getDoc, getDocs, writeBatch, runTransaction
+  doc, query, orderBy, onSnapshot, getDoc, getDocs, writeBatch, runTransaction, FieldPath
 } from 'firebase/firestore'
 import { deleteObject, ref as storageRef, uploadBytes } from 'firebase/storage'
 import { getAccountBalanceDelta, shouldAffectCurrentAccountBalance } from '../finance'
-import { getBillPeriodInfo } from '../bills'
-import { normalizeDate, today } from '../utils'
+import { getBillPeriodInfo, getBillPaidPeriods, parseBillDueDay } from '../bills'
+import { getMonthKey, normalizeDate, today } from '../utils'
 
 import {
   userCol, fsAdd, fsUpdate, fsDel,
@@ -46,7 +46,8 @@ export async function fsAddTransaction(uid, col, data, accounts = [], transactio
         && state.date
         && state.date <= today()
       )
-      const accountRef = shouldApply ? getAccountRef(uid, state.accountId) : null
+      // Validate every newly linked/reference account, including unpaid or future entries.
+      const accountRef = state.accountId ? getAccountRef(uid, state.accountId) : null
       const accountSnap = accountRef ? await transaction.get(accountRef) : null
 
       if (existingSnap.exists()) {
@@ -60,6 +61,7 @@ export async function fsAddTransaction(uid, col, data, accounts = [], transactio
         return transactionRef
       }
 
+      if (state.accountId && !accountSnap?.exists()) throw new Error('Selected account no longer exists.')
       const accountBalanceApplied = Boolean(shouldApply && accountSnap?.exists())
       transaction.set(transactionRef, { ...payload, accountBalanceApplied })
       if (accountBalanceApplied) {
@@ -97,6 +99,7 @@ export async function fsMarkBillPaid(uid, bill = {}, payment = {}, accounts = []
   if (!date) throw new Error('Payment date is required.')
 
   const period = getBillPeriodInfo(bill, payment.periodReferenceDate || today())
+  if (!period.key) throw new Error('Invalid bill due weekday. Review the bill in Recurring before marking it paid.')
   const requestedAccountId = payment.accountId || bill.accountId || ''
   let existingPayment = null
   if (!payment.skipExpense) {
@@ -131,6 +134,9 @@ export async function fsMarkBillPaid(uid, bill = {}, payment = {}, accounts = []
     const paymentSnap = paymentRef ? await transaction.get(paymentRef) : null
     const accountSnap = accountRef ? await transaction.get(accountRef) : null
     const billData = billSnap.exists() ? billSnap.data() : {}
+    const billFrequency = bill.freq || billData.freq || 'monthly'
+    const billDue = parseBillDueDay(bill.due ?? billData.due, billFrequency)
+    if (billDue === null) throw new Error('Invalid bill due day. Review the bill in Recurring before marking it paid.')
     const paidPeriods = billData.paidPeriods && typeof billData.paidPeriods === 'object' ? billData.paidPeriods : {}
     const priorPeriod = paidPeriods[period.key]
 
@@ -210,11 +216,11 @@ export async function fsMarkBillPaid(uid, bill = {}, payment = {}, accounts = []
     transaction.set(billRef, {
       name: bill.name || billData.name || 'Bill',
       amount: Number(bill.amount ?? billData.amount) || amount,
-      due: Number(bill.due ?? billData.due) || 1,
+      due: billDue,
       cat: bill.cat || billData.cat || 'Bills',
       subcat: bill.subcat || billData.subcat || 'Other',
       presetKey: bill.presetKey || billData.presetKey || '',
-      freq: bill.freq || billData.freq || 'monthly',
+      freq: billFrequency,
       accountId: bill.accountId || billData.accountId || '',
       autoDeduct: Boolean(bill.autoDeduct ?? billData.autoDeduct),
       type: 'bill',
@@ -252,38 +258,74 @@ export async function fsMarkBillPaid(uid, bill = {}, payment = {}, accounts = []
   return { transactionId: expenseId, paidAt: result.paidAt, period }
 }
 
-export async function fsUpdateTransaction(uid, col, currentTx, data, accounts = []) {
-  const accountLookup = buildAccountLookup(accounts)
-  const previous = getTransactionState(currentTx, {}, { useStoredApplied: true })
-  const next = getTransactionState(currentTx, data)
-  const adjustments = new Map()
-  const batch = writeBatch(db)
+// The collection supplies a fallback for old records that predate the type field.
+function getStoredTransaction(snapshot, col) {
+  const stored = snapshot.data()
+  return { ...stored, type: stored.type || (col === 'income' ? 'income' : 'expense') }
+}
 
-  if (previous.accountBalanceApplied && previous.accountId) {
-    const previousAccount = accountLookup.get(previous.accountId)
-    if (previousAccount) {
-      queueAccountAdjustment(adjustments, previous.accountId, -getAccountBalanceDelta(previousAccount, previous.type, previous.amount))
-    }
-  }
+async function readLinkedAccounts(transaction, uid, accountIds) {
+  const ids = [...new Set(accountIds.filter(Boolean))]
+  const accounts = await Promise.all(ids.map(async id => {
+    const ref = getAccountRef(uid, id)
+    const snapshot = await transaction.get(ref)
+    return [id, { ref, snapshot }]
+  }))
+  return new Map(accounts)
+}
 
-  if (next.accountBalanceApplied && next.accountId) {
-    const nextAccount = accountLookup.get(next.accountId)
-    if (nextAccount) {
-      queueAccountAdjustment(adjustments, next.accountId, getAccountBalanceDelta(nextAccount, next.type, next.amount))
-    }
-  }
-
-  batch.update(doc(db, 'users', uid, col, currentTx._id), {
-    ...data,
-    date: next.date,
-    amount: next.amount,
-    paymentStatus: next.paymentStatus,
-    accountId: next.accountId,
-    accountBalanceLinked: next.accountBalanceLinked,
-    accountBalanceApplied: next.accountBalanceApplied,
+function writeFreshAccountAdjustments(transaction, adjustments, linkedAccounts) {
+  adjustments.forEach((delta, id) => {
+    const entry = linkedAccounts.get(id)
+    if (!delta || !entry?.snapshot.exists()) return
+    transaction.update(entry.ref, {
+      balance: (Number(entry.snapshot.data().balance) || 0) + delta,
+    })
   })
-  applyAccountAdjustments(batch, uid, adjustments, accountLookup)
-  await batch.commit()
+}
+
+export async function fsUpdateTransaction(uid, col, currentTx, data, accounts = []) {
+  // The caller's transaction/account objects may be stale after an edit on another
+  // device. Derive both reversal and new impact from the committed snapshot.
+  const transactionRef = doc(db, 'users', uid, col, currentTx._id)
+  return runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(transactionRef)
+    if (!snapshot.exists()) throw new Error('Transaction no longer exists.')
+
+    const stored = getStoredTransaction(snapshot, col)
+    const previous = getTransactionState(stored, {}, { useStoredApplied: true })
+    const next = getTransactionState(stored, data)
+    const linkedAccounts = await readLinkedAccounts(transaction, uid, [
+      previous.accountBalanceApplied ? previous.accountId : '',
+      next.accountBalanceApplied ? next.accountId : '',
+    ])
+    const previousAccount = linkedAccounts.get(previous.accountId)?.snapshot
+    const nextAccount = linkedAccounts.get(next.accountId)?.snapshot
+    // Keep the link intent, but don't mark a transaction applied to a missing account.
+    const nextApplied = Boolean(next.accountBalanceApplied && nextAccount?.exists())
+    const adjustments = new Map()
+
+    if (previous.accountBalanceApplied && previousAccount?.exists()) {
+      queueAccountAdjustment(adjustments, previous.accountId,
+        -getAccountBalanceDelta(previousAccount.data(), previous.type, previous.amount))
+    }
+
+    if (nextApplied) {
+      queueAccountAdjustment(adjustments, next.accountId,
+        getAccountBalanceDelta(nextAccount.data(), next.type, next.amount))
+    }
+
+    transaction.update(transactionRef, {
+      ...data,
+      date: next.date,
+      amount: next.amount,
+      paymentStatus: next.paymentStatus,
+      accountId: next.accountId,
+      accountBalanceLinked: next.accountBalanceLinked,
+      accountBalanceApplied: nextApplied,
+    })
+    writeFreshAccountAdjustments(transaction, adjustments, linkedAccounts)
+  })
 }
 
 
@@ -293,36 +335,217 @@ export async function fsSetTransactionPaymentStatus(uid, col, currentTx, payment
 }
 
 
+// Legacy bills stored settlement markers under month keys or flattened fields.
+// Resolve every possible alias for this occurrence, but only combine records
+// that can be identified as the same settlement. Never consume another dated
+// occurrence merely because it falls in the same month.
+function getBillSettlement(bill, periodKey) {
+  const dueDate = periodKey.match(/\d{4}-\d{2}-\d{2}$/)?.[0] || ''
+  const monthKey = dueDate ? getMonthKey(dueDate) : (/^\d{4}-\d{2}$/.test(periodKey) ? periodKey : '')
+  const referenceMonth = getBillPeriodInfo(bill).key === periodKey ? getMonthKey(today()) : monthKey
+  const groups = new Map()
+  const addRecord = (key, record) => {
+    if (!key || !record) return
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(record)
+  }
+  Object.entries(bill.paidPeriods || {}).forEach(([key, record]) => addRecord(key, record))
+  Object.entries(bill).forEach(([key, record]) => {
+    if (key.startsWith('paidPeriods.')) addRecord(key.slice('paidPeriods.'.length), record)
+  })
+  if (bill.lastPaidPeriod) {
+    addRecord(bill.lastPaidPeriod, {
+      paidAt: bill.paidAt,
+      ...(bill.lastPaidExpenseId ? { expenseId: bill.lastPaidExpenseId } : {}),
+    })
+  }
+
+  const identity = records => ({
+    ids: [...new Set(records.map(record => record?.expenseId).filter(Boolean))],
+    times: [...new Set(records.map(record => Number(record?.paidAt)).filter(value => Number.isFinite(value) && value > 0))],
+    explicitNoExpense: records.some(record => record && typeof record === 'object' && hasOwn(record, 'expenseId') && !record.expenseId),
+  })
+  const matchesMonth = record => Boolean(monthKey && (
+    (record?.date && getMonthKey(record.date) === monthKey)
+    || (record?.dueDate && getMonthKey(record.dueDate) === monthKey)
+    || (record?.paidAt && getMonthKey(new Date(Number(record.paidAt))) === monthKey)
+  ))
+  const isDatedKey = key => /_\d{4}-\d{2}-\d{2}$/.test(key)
+  const keys = [...groups.keys()].filter(key => key === periodKey
+    || (monthKey && key === monthKey)
+    || (referenceMonth && key === referenceMonth)
+    || (dueDate && key === `monthly_${dueDate}`)
+    || (!isDatedKey(key) && groups.get(key).some(matchesMonth)))
+  const records = keys.flatMap(key => groups.get(key))
+  const firstIdentity = identity(records)
+  // A transaction may itself preserve a bare month alias. Include a dated
+  // marker in that month only if it explicitly identifies the very same payment.
+  if (!dueDate && monthKey) {
+    for (const [key, group] of groups) {
+      if (keys.includes(key) || !isDatedKey(key) || getMonthKey(key.slice(-10)) !== monthKey) continue
+      const candidate = identity(group)
+      if (candidate.ids.some(id => firstIdentity.ids.includes(id)) ||
+          candidate.times.some(time => firstIdentity.times.includes(time))) {
+        keys.push(key)
+        records.push(...group)
+      }
+    }
+  }
+
+  const paidMonth = bill.paidAt ? getMonthKey(new Date(Number(bill.paidAt))) : ''
+  const legacySummary = !bill.lastPaidPeriod && bill.paid && paidMonth
+    && (paidMonth === monthKey || paidMonth === referenceMonth)
+  if (legacySummary) records.push({
+    paidAt: bill.paidAt,
+    ...(bill.lastPaidExpenseId ? { expenseId: bill.lastPaidExpenseId } : {}),
+  })
+  const resolved = identity(records)
+  // Each distinct alias must share a positive identifier (expense ID or
+  // payment timestamp), directly or transitively, with the same settlement.
+  const identities = keys.map(key => identity(groups.get(key)))
+  if (legacySummary && keys.length) identities.push(identity([{
+    paidAt: bill.paidAt,
+    ...(bill.lastPaidExpenseId ? { expenseId: bill.lastPaidExpenseId } : {}),
+  }]))
+  const connected = new Set(identities.length ? [0] : [])
+  for (let pass = 0; pass < identities.length; pass++) {
+    identities.forEach((candidate, index) => {
+      if (connected.has(index)) return
+      if ([...connected].some(matchedIndex => {
+        const matched = identities[matchedIndex]
+        return candidate.ids.some(id => matched.ids.includes(id))
+          || candidate.times.some(time => matched.times.includes(time))
+      })) connected.add(index)
+    })
+  }
+  const distinctAliasConflict = connected.size !== identities.length
+  const expenseIds = resolved.ids
+  const elsewhere = [...groups].some(([key, group]) => !keys.includes(key)
+    && identity(group).ids.some(id => expenseIds.includes(id)))
+  return {
+    exists: keys.length > 0 || Boolean(legacySummary),
+    keys,
+    expenseIds,
+    allExpenseIds: [...new Set([...groups.values()].flatMap(group => identity(group).ids).concat(expenseIds))],
+    expenseId: expenseIds[0] || '',
+    paidAt: resolved.times[0] || 0,
+    conflict: resolved.ids.length > 1 || resolved.times.length > 1
+      || (resolved.explicitNoExpense && expenseIds.length > 0) || distinctAliasConflict || elsewhere,
+    explicitNoExpense: resolved.explicitNoExpense,
+    isLastPaidPeriod: keys.includes(bill.lastPaidPeriod),
+    legacySummary: Boolean(legacySummary),
+  }
+}
+
+function unlinkBillPayment(transaction, billRef, billData, periodKey, expenseId, settlement = getBillSettlement(billData, periodKey)) {
+  // A later replacement payment must not be invalidated by deleting an old expense.
+  if (!settlement.exists || settlement.conflict) return false
+  if ((settlement.expenseId || settlement.explicitNoExpense) && settlement.expenseId !== expenseId) return false
+
+  const nested = billData.paidPeriods && typeof billData.paidPeriods === 'object'
+    ? { ...billData.paidPeriods }
+    : {}
+  settlement.keys.forEach(key => delete nested[key])
+  const updates = { paidPeriods: nested }
+  if (settlement.isLastPaidPeriod || settlement.legacySummary) {
+    const periods = getBillPaidPeriods(billData)
+    settlement.keys.forEach(key => delete periods[key])
+    const latest = Object.entries(periods)
+      .filter(([, record]) => Boolean(record))
+      .sort(([keyA, a], [keyB, b]) => (Number(b?.paidAt) || 0) - (Number(a?.paidAt) || 0) || keyB.localeCompare(keyA))[0]
+    updates.paid = Boolean(latest)
+    updates.paidAt = latest?.[1]?.paidAt || 0
+    updates.lastPaidPeriod = latest?.[0] || ''
+    updates.lastPaidExpenseId = latest?.[1]?.expenseId || ''
+  }
+
+  transaction.update(billRef, updates)
+  for (const key of settlement.keys) {
+    const flattenedKey = `paidPeriods.${key}`
+    if (hasOwn(billData, flattenedKey)) {
+      transaction.update(billRef, new FieldPath(flattenedKey), deleteField())
+    }
+  }
+  return true
+}
+
+// A bill may have been settled without creating an expense. Undo the precise
+// observed settlement in one transaction in either case, never a newer payment.
+export async function fsUndoBillPayment(uid, bill, periodKey) {
+  const expected = getBillSettlement(bill, periodKey)
+  const changed = 'Bill payment changed. Review the current payment before undoing.'
+  if (!expected.exists || expected.conflict) throw new Error(changed)
+
+  const billRef = doc(db, 'users', uid, 'bills', bill._id)
+  return runTransaction(db, async transaction => {
+    const billSnapshot = await transaction.get(billRef)
+    if (!billSnapshot.exists()) return false
+    const billData = billSnapshot.data()
+    const settlement = getBillSettlement(billData, periodKey)
+    if (!settlement.exists) return false
+    if (settlement.conflict || settlement.expenseId !== expected.expenseId || settlement.paidAt !== expected.paidAt) {
+      throw new Error(changed)
+    }
+
+    const expenseRef = settlement.expenseId ? doc(db, 'users', uid, 'expenses', settlement.expenseId) : null
+    const expenseSnapshot = expenseRef ? await transaction.get(expenseRef) : null
+    const stored = expenseSnapshot?.exists() ? getStoredTransaction(expenseSnapshot, 'expenses') : null
+    if (stored && ((stored.billId && stored.billId !== bill._id) ||
+      (stored.billPeriodKey && stored.billPeriodKey !== periodKey && !settlement.keys.includes(stored.billPeriodKey)))) throw new Error(changed)
+    const current = stored ? getTransactionState(stored, {}, { useStoredApplied: true }) : null
+    const linkedAccounts = await readLinkedAccounts(transaction, uid, [
+      current?.accountBalanceApplied ? current.accountId : '',
+    ])
+    const accountSnapshot = linkedAccounts.get(current?.accountId)?.snapshot
+    const adjustments = new Map()
+    if (current?.accountBalanceApplied && accountSnapshot?.exists()) {
+      queueAccountAdjustment(adjustments, current.accountId,
+        -getAccountBalanceDelta(accountSnapshot.data(), current.type, current.amount))
+    }
+
+    if (!unlinkBillPayment(transaction, billRef, billData, periodKey, settlement.expenseId, settlement)) throw new Error(changed)
+    if (expenseSnapshot?.exists()) transaction.delete(expenseRef)
+    writeFreshAccountAdjustments(transaction, adjustments, linkedAccounts)
+    return true
+  })
+}
+
 export async function fsDeleteTransaction(uid, col, tx, accounts = []) {
-  const accountLookup = buildAccountLookup(accounts)
-  const current = getTransactionState(tx, {}, { useStoredApplied: true })
-  const adjustments = new Map()
-  const batch = writeBatch(db)
+  const transactionRef = doc(db, 'users', uid, col, tx._id)
+  return runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(transactionRef)
+    // Repeated or concurrent deletion cannot reverse the same balance twice.
+    if (!snapshot.exists()) return
 
-  if (current.accountBalanceApplied && current.accountId) {
-    const account = accountLookup.get(current.accountId)
-    if (account) {
-      queueAccountAdjustment(adjustments, current.accountId, -getAccountBalanceDelta(account, current.type, current.amount))
+    const stored = getStoredTransaction(snapshot, col)
+    const current = getTransactionState(stored, {}, { useStoredApplied: true })
+    const linkedAccounts = await readLinkedAccounts(transaction, uid, [
+      current.accountBalanceApplied ? current.accountId : '',
+    ])
+    const accountSnapshot = linkedAccounts.get(current.accountId)?.snapshot
+    const billRef = col === 'expenses' && stored.billId && stored.billPeriodKey
+      ? doc(db, 'users', uid, 'bills', stored.billId)
+      : null
+    const billSnapshot = billRef ? await transaction.get(billRef) : null
+    const adjustments = new Map()
+
+    // All transaction reads are complete before any writes are issued.
+    if (current.accountBalanceApplied && accountSnapshot?.exists()) {
+      queueAccountAdjustment(adjustments, current.accountId,
+        -getAccountBalanceDelta(accountSnapshot.data(), current.type, current.amount))
     }
-  }
 
-  if (col === 'expenses' && tx.billId && tx.billPeriodKey) {
-    const billRef = doc(db, 'users', uid, 'bills', tx.billId)
-    const billSnap = await getDoc(billRef)
-    if (billSnap.exists()) {
-      batch.update(billRef, {
-        [`paidPeriods.${tx.billPeriodKey}`]: deleteField(),
-        paid: false,
-        paidAt: 0,
-        lastPaidPeriod: '',
-        lastPaidExpenseId: '',
-      })
+    if (billSnapshot?.exists()) {
+      const billData = billSnapshot.data()
+      const settlement = getBillSettlement(billData, stored.billPeriodKey)
+      if (!unlinkBillPayment(transaction, billRef, billData, stored.billPeriodKey, snapshot.id, settlement)
+          && settlement.allExpenseIds.includes(snapshot.id)) {
+        throw new Error('Linked bill settlement is ambiguous. Review the payment before deleting.')
+      }
     }
-  }
-
-  batch.delete(doc(db, 'users', uid, col, tx._id))
-  applyAccountAdjustments(batch, uid, adjustments, accountLookup)
-  await batch.commit()
+    transaction.delete(transactionRef)
+    writeFreshAccountAdjustments(transaction, adjustments, linkedAccounts)
+  })
 }
 
 
