@@ -2534,6 +2534,11 @@
   }
 }
 
+@media (min-width: 761px) and (max-width: 1024px) {
+  .topBarQuickAdd { display: inline-flex !important; }
+  .bottomNav { display: none !important; }
+}
+
 /* Operate surfaces use the shared Daylight ledger tokens. */
 
 .shellBuhay.shell {

@@ -668,7 +668,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
           dateKey: ds,
           day: d,
           icon: '📄',
-          badgeText: isPaid ? 'Paid' : (isFuture ? '⚡ Auto-pays on date' : 'Due'),
+          badgeText: isPaid ? 'Paid' : (bill.autoDeduct && isFuture ? '⚡ Auto-deduct scheduled' : 'Due'),
           isPaid,
           autoDeduct: Boolean(bill.autoDeduct),
           billId: bill._id,

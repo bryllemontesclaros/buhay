@@ -18,6 +18,7 @@ export default function TransferModal({
   vsCurrency = 'PHP',
   s = '₱',
   fmt,
+  privacyMode = false,
 }) {
 
   const [showCustomTokens, setShowCustomTokens] = useState(false)
@@ -302,7 +303,7 @@ export default function TransferModal({
                 <optgroup label="💳 Bank & Cash Accounts">
                   {accounts.map(a => (
                     <option key={a._id} value={a._id} disabled={a._id === transferForm.toAccountId}>
-                      {ACCOUNT_ICONS[a.type] || '🏷'} {a.name} ({fmt(a.balance, s)})
+                      {ACCOUNT_ICONS[a.type] || '🏷'} {a.name} ({privacyMode ? '••••' : fmt(a.balance, s)})
                     </option>
                   ))}
                 </optgroup>
@@ -352,7 +353,7 @@ export default function TransferModal({
                 <optgroup label="💳 Bank & Cash Accounts">
                   {accounts.map(a => (
                     <option key={a._id} value={a._id} disabled={a._id === transferForm.fromAccountId}>
-                      {ACCOUNT_ICONS[a.type] || '🏷'} {a.name} ({fmt(a.balance, s)})
+                      {ACCOUNT_ICONS[a.type] || '🏷'} {a.name} ({privacyMode ? '••••' : fmt(a.balance, s)})
                     </option>
                   ))}
                 </optgroup>
@@ -410,7 +411,7 @@ export default function TransferModal({
                     <button type="button" className={accStyles.chipBtn} onClick={() => setQuickFiatPercent(0.50)} disabled={sourceAvailableFiat <= 0}>50%</button>
                     <button type="button" className={accStyles.chipBtn} onClick={() => setQuickFiatPercent(0.75)} disabled={sourceAvailableFiat <= 0}>75%</button>
                     <button type="button" className={`${accStyles.chipBtn} ${accStyles.chipBtnMax}`} onClick={() => setQuickFiatPercent(1)} disabled={sourceAvailableFiat <= 0}>
-                      Max ({fmt(sourceAvailableFiat, s)})
+                      Max ({privacyMode ? '••••' : fmt(sourceAvailableFiat, s)})
                     </button>
                   </div>
                 )}
@@ -603,7 +604,7 @@ export default function TransferModal({
                   <button type="button" className={accStyles.chipBtn} onClick={() => setQuickFiatPercent(0.50)} disabled={sourceAvailableFiat <= 0}>50%</button>
                   <button type="button" className={accStyles.chipBtn} onClick={() => setQuickFiatPercent(0.75)} disabled={sourceAvailableFiat <= 0}>75%</button>
                   <button type="button" className={`${accStyles.chipBtn} ${accStyles.chipBtnMax}`} onClick={() => setQuickFiatPercent(1)} disabled={sourceAvailableFiat <= 0}>
-                    Max ({fmt(sourceAvailableFiat, s)})
+                      Max ({privacyMode ? '••••' : fmt(sourceAvailableFiat, s)})
                   </button>
                 </div>
               )}

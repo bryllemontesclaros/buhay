@@ -673,6 +673,7 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
         s={s}
         fmt={fmt}
         money={money}
+        privacyMode={privacyMode}
       />
 
       <TransferModal

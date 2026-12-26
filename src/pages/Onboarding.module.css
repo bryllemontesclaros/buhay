@@ -16,7 +16,7 @@
   max-width: 1080px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
   gap: clamp(18px, 3vw, 32px);
   align-items: start;
 }
@@ -48,6 +48,7 @@
 }
 
 .brandBlock .kicker { color: #8ac7aa; }
+.brandBlock :global(.brandName) { color: #f4efe4; }
 
 .sideTitle {
   font-family: var(--font-display);
@@ -510,7 +511,7 @@
 
 @media (max-width: 880px) {
   .shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
   }
 
@@ -527,7 +528,7 @@
   .progressHeader { margin-bottom: 8px; }
 
   .stepList { flex-direction: row; gap: 6px; overflow-x: auto; }
-  .stepItem { flex: 1 1 0; min-width: 150px; padding: 8px; }
+  .stepItem { flex: 1 1 0; min-width: 0; padding: 8px; }
   .stepDesc { display: none; }
 }
 
@@ -539,4 +540,8 @@
   .btnNext, .btnFinish { flex: 1 1 auto; }
   .balanceInputWrap { flex: 1 1 auto; }
   .inputBalance { width: 100%; }
+  .stepList { overflow: visible; }
+  .stepItem { min-width: 0; justify-content: center; }
+  .stepInfo { display: none; }
+  .stepBadge { margin: 0; }
 }

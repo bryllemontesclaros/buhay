@@ -841,6 +841,7 @@ export default function AppShell({ user }) {
   const bottomNav = financeBottomNav
   const financeMoreNav = buhayMoreNav.map(item => ({ ...item, space: 'buhay' }))
   const mobileMoreNav = [
+    { id: 'history', label: 'History', iconKey: 'history', section: 'Review', space: 'buhay' },
     ...financeMoreNav,
     { id: 'settings', label: 'Settings', iconKey: 'settings', section: 'Settings', space: 'system' }
   ]

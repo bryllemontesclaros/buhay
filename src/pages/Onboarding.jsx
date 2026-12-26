@@ -441,13 +441,13 @@ export default function Onboarding({ user, onComplete }) {
                 <div className={styles.reviewCard}>
                   <div className={styles.reviewLabel}>Monthly Fixed Commitments</div>
                   <div className={styles.reviewValue}>{fmt(totalMonthlyBills, symbol)} / mo</div>
-                  <div className={styles.reviewSub}>{bills.length} recurring bill{bills.length === 1 ? '' : 's'} mapped</div>
+                  <div className={styles.reviewSub}>{bills.filter(b => b.type !== 'income').length} recurring expense{bills.filter(b => b.type !== 'income').length === 1 ? '' : 's'} mapped</div>
                 </div>
 
                 <div className={styles.reviewCard}>
                   <div className={styles.reviewLabel}>Initial Runway Buffer</div>
                   <div className={styles.reviewValue}>
-                    {totalMonthlyBills > 0 ? `${(totalStartingBalance / totalMonthlyBills).toFixed(1)} Months` : 'Infinite'}
+                    {totalMonthlyBills > 0 ? `${(totalStartingBalance / totalMonthlyBills).toFixed(1)} Months` : 'Add expenses'}
                   </div>
                   <div className={styles.reviewSub}>Based on starting liquid balance vs fixed burn</div>
                 </div>

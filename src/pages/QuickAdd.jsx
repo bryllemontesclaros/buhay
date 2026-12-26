@@ -295,7 +295,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
       }}
     >
       {/* 1. FAST TYPE SEGMENT */}
-      <div className={styles.typeRow} role="tablist" aria-label="Transaction type">
+      <div className={styles.typeRow} role="group" aria-label="Transaction type">
         <button
           type="button"
           className={`${styles.typeTab} ${!isIncome ? styles.typeTabExpense : ''}`}

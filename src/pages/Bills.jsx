@@ -342,9 +342,14 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
               <h4 className={bStyles.billCardTitle}>{row.name}</h4>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 2 }}>
                 <span className={bStyles.billCardSubcat}>{row.subcat || row.cat}</span>
-                {!isPaid && (
+                {!isPaid && row.autoDeduct && (
                   <span style={{ background: 'var(--amber-glow, rgba(245, 158, 11, 0.15))', color: 'var(--amber, #f59e0b)', fontSize: 10, padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>
-                    ⚡ Auto-pays on date
+                    ⚡ Auto-deduct scheduled
+                  </span>
+                )}
+                {!isPaid && !row.autoDeduct && (
+                  <span style={{ background: 'var(--amber-glow, rgba(245, 158, 11, 0.15))', color: 'var(--amber, #f59e0b)', fontSize: 10, padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>
+                    Due · choose when paying
                   </span>
                 )}
                 {isPaid && (
@@ -606,6 +611,8 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
           isOpen={!!paymentBill}
           onClose={closePayment}
           overlayStyle={{
+            position: 'fixed',
+            inset: 0,
             zIndex: 700,
             overflowY: 'auto',
             display: 'flex',
