@@ -1,14 +1,10 @@
-import { db, storage } from '../firebase'
+import { auth, db } from '../firebase'
 import {
-  collection, addDoc, deleteDoc, updateDoc, setDoc, deleteField,
-  doc, query, orderBy, onSnapshot, getDoc, getDocs, writeBatch, increment
+  deleteDoc, updateDoc, setDoc, deleteField,
+  doc, onSnapshot, getDocFromServer, getDocs, getDocsFromServer, writeBatch, increment
 } from 'firebase/firestore'
-import { deleteObject, ref as storageRef, uploadBytes } from 'firebase/storage'
-import { getAccountBalanceDelta, shouldAffectCurrentAccountBalance } from '../finance'
-import { getBillPeriodInfo } from '../bills'
-import { normalizeDate, today } from '../utils'
-
-import { userCol, fsAdd, fsUpdate, fsDel, chunkList, deleteReceiptAsset } from './core'
+import { userCol, chunkList, deleteReceiptAsset } from './core'
+import { BACKUP_COLLECTION_KEYS, prepareBackupRestore, planBackupRestore } from '../backup'
 
 export async function fsSetProfile(uid, profile) {
   return await setDoc(doc(db, 'users', uid, 'profile', 'main'), profile, { merge: true })
@@ -75,69 +71,39 @@ export function listenProfile(uid, callback, onError) {
   })
 }
 
-function sanitizeRestoreDoc(entry = {}) {
-  const payload = { ...entry }
-  delete payload._id
-  delete payload.id
-  return payload
+function requireBackupAccount(uid) {
+  if (!uid || auth.currentUser?.uid !== uid) throw new Error('Sign in to this account before using a backup.')
 }
 
-
-function collectRestoreAssetPaths(rows = [], keys = []) {
-  const paths = new Set()
-  rows.forEach(row => {
-    keys.forEach(key => {
-      const value = typeof row?.[key] === 'string' ? row[key].trim() : ''
-      if (value) paths.add(value)
-    })
-  })
-  return paths
+/** Read authoritative, account-scoped records rather than possibly unhydrated UI state. */
+export async function fsReadBackupSnapshot(uid) {
+  requireBackupAccount(uid)
+  const [collections, profile] = await Promise.all([
+    Promise.all(BACKUP_COLLECTION_KEYS.map(async col => {
+      const snapshot = await getDocsFromServer(userCol(uid, col))
+      return [col, snapshot.docs.map(item => ({ ...item.data(), _id: item.id }))]
+    })),
+    getDocFromServer(doc(db, 'users', uid, 'profile', 'main')),
+  ])
+  requireBackupAccount(uid)
+  if (!profile.exists()) throw new Error('The account profile is unavailable. Refresh before exporting.')
+  return { data: Object.fromEntries(collections), profile: profile.data() }
 }
 
-function getDeletableRestorePaths(value = '', preservedPaths = new Set()) {
-  const path = typeof value === 'string' ? value.trim() : ''
-  if (!path || preservedPaths.has(path)) return []
-  return [path]
-}
-
-async function fsWriteCollection(uid, col, rows = []) {
-  for (const entries of chunkList(rows)) {
-    const batch = writeBatch(db)
-    entries.forEach(entry => {
-      const id = entry?._id || entry?.id
-      batch.set(doc(db, 'users', uid, col, id), sanitizeRestoreDoc(entry))
-    })
-    await batch.commit()
-  }
-}
-
-async function fsDeleteReplacedDocuments(originalDocs, rows) {
-  const retainedIds = new Set(rows.map(row => row._id || row.id))
-  const staleDocs = originalDocs.filter(snapshot => !retainedIds.has(snapshot.id))
-  for (const snapshots of chunkList(staleDocs)) {
-    const batch = writeBatch(db)
-    snapshots.forEach(snapshot => batch.delete(snapshot.ref))
-    await batch.commit()
-  }
-}
-
-async function fsRestoreCollectionSnapshot(uid, col, rows) {
-  const targetCollection = userCol(uid, col)
-  const current = await getDocs(targetCollection)
-  const retainedIds = new Set(rows.map(row => row._id))
-  for (const entries of chunkList(rows)) {
-    const batch = writeBatch(db)
-    entries.forEach(entry => batch.set(
-      doc(db, 'users', uid, col, entry._id),
-      sanitizeRestoreDoc(entry),
-    ))
-    await batch.commit()
-  }
-  const addedDocs = current.docs.filter(snapshot => !retainedIds.has(snapshot.id))
-  for (const snapshots of chunkList(addedDocs)) {
-    const batch = writeBatch(db)
-    snapshots.forEach(snapshot => batch.delete(snapshot.ref))
-    await batch.commit()
+function applyRestoreOperation(batch, uid, operation, rollback = false) {
+  const target = doc(db, 'users', uid, operation.col, operation.id)
+  const data = rollback ? operation.before : operation.after
+  if (operation.col === 'profile') {
+    // Replace only portable fields, never write identity, billing, usage or
+    // other unrelated profile fields (even if they changed after our read).
+    const patch = Object.fromEntries(operation.profileKeys.map(key => [
+      key, Object.prototype.hasOwnProperty.call(data || {}, key) ? data[key] : deleteField(),
+    ]))
+    batch.set(target, patch, { mergeFields: operation.profileKeys })
+  } else if (data === null) {
+    batch.delete(target)
+  } else {
+    batch.set(target, data)
   }
 }
 
@@ -153,78 +119,59 @@ async function fsDeleteCollection(uid, col) {
 
 
 export async function fsRestoreBackup(uid, backup = {}, mode = 'merge') {
-  const clearExisting = mode === 'replace'
-  const collections = [
-    'income',
-    'expenses',
-    'bills',
-    'goals',
-    'debts',
-    'accounts',
-    'budgets',
-    'receipts',
-    'transfers',
-    'calendarEvents',
-    'balanceOverrideLog',
-    'portfolioHoldings',
-  ]
+  requireBackupAccount(uid)
+  if (mode !== 'merge' && mode !== 'replace') throw new Error('Invalid backup restore mode.')
 
-  const profileRef = doc(db, 'users', uid, 'profile', 'main')
-  const originalCollections = clearExisting
-    ? Object.fromEntries(await Promise.all(collections.map(async col => {
-      const snapshot = await getDocs(userCol(uid, col))
-      return [col, snapshot.docs.map(item => ({ ...item.data(), _id: item.id }))]
-    })))
-    : null
-  const originalProfile = clearExisting ? await getDoc(profileRef) : null
-  const restoreRows = Object.fromEntries(collections.map(col => [col,
-    (Array.isArray(backup[col]) ? backup[col] : []).map(entry => ({
-      ...entry,
-      _id: entry?._id || entry?.id || doc(userCol(uid, col)).id,
-    })),
-  ]))
+  // Validate the complete payload and allocate any legacy row IDs before
+  // reading or writing. Only present collections participate in this restore.
+  const prepared = prepareBackupRestore(backup, col => doc(userCol(uid, col)).id)
+  const collections = BACKUP_COLLECTION_KEYS.filter(col => Object.prototype.hasOwnProperty.call(prepared, col))
+  const hasProfile = Object.keys(prepared.profile || {}).length > 0
+  const original = Object.fromEntries(await Promise.all(collections.map(async col => {
+    const snapshot = await getDocsFromServer(userCol(uid, col))
+    return [col, snapshot.docs.map(item => ({ id: item.id, data: item.data() }))]
+  })))
+  if (hasProfile) {
+    const snapshot = await getDocFromServer(doc(db, 'users', uid, 'profile', 'main'))
+    if (!snapshot.exists()) throw new Error('The account profile is unavailable. Refresh before restoring.')
+    original.profile = snapshot.data()
+  }
+  requireBackupAccount(uid)
 
+  const operations = planBackupRestore(prepared, original, mode)
+  const committed = []
   try {
-    for (const col of collections) await fsWriteCollection(uid, col, restoreRows[col])
-
-    if (clearExisting) {
-      await setDoc(profileRef, backup.profile || {})
-      for (const col of collections) {
-        const snapshot = await getDocs(userCol(uid, col))
-        await fsDeleteReplacedDocuments(snapshot.docs, restoreRows[col])
-      }
-
-      const incomingReceiptPaths = collectRestoreAssetPaths(restoreRows.receipts, ['imagePath', 'cleanedImagePath'])
-      const previousReceiptRows = originalCollections.receipts || []
-      await Promise.all(previousReceiptRows.flatMap(row => [
-        ...getDeletableRestorePaths(row.imagePath, incomingReceiptPaths).map(deleteReceiptAsset),
-        ...getDeletableRestorePaths(row.cleanedImagePath, incomingReceiptPaths).map(deleteReceiptAsset),
-      ]))
-    } else if (backup.profile && typeof backup.profile === 'object') {
-      await setDoc(profileRef, backup.profile, { merge: true })
+    for (const entries of chunkList(operations)) {
+      requireBackupAccount(uid)
+      const batch = writeBatch(db)
+      entries.forEach(operation => applyRestoreOperation(batch, uid, operation))
+      await batch.commit()
+      committed.push(entries)
     }
   } catch (error) {
-    if (clearExisting) {
-      const rollbackErrors = []
-      for (const col of collections) {
-        try {
-          await fsRestoreCollectionSnapshot(uid, col, originalCollections[col] || [])
-        } catch (rollbackError) {
-          rollbackErrors.push(rollbackError)
-        }
-      }
+    // Roll back only acknowledged batches and only the documents we touched.
+    // Do not clear unrelated/new collections or delete binary receipt assets.
+    let rollbackIncomplete = false
+    for (const entries of committed.reverse()) {
       try {
-        if (originalProfile?.exists()) await setDoc(profileRef, originalProfile.data())
-        else await deleteDoc(profileRef)
-      } catch (rollbackError) {
-        rollbackErrors.push(rollbackError)
+        requireBackupAccount(uid)
+        const batch = writeBatch(db)
+        entries.forEach(operation => applyRestoreOperation(batch, uid, operation, true))
+        await batch.commit()
+      } catch {
+        rollbackIncomplete = true
       }
-      if (rollbackErrors.length) {
-        throw new Error(`Backup restore failed, and rollback was incomplete: ${error.message}`)
-      }
+    }
+    if (rollbackIncomplete) {
+      const restoreError = new Error('Backup restore failed, and rollback was incomplete.')
+      restoreError.code = 'backup/rollback-incomplete'
+      throw restoreError
     }
     throw error
   }
+
+  // JSON backups only include receipt metadata. Storage files cannot be
+  // reconstructed from JSON, so restoration must not delete binary assets.
 }
 
 

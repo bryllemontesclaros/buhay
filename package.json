@@ -11,7 +11,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:ledger": "esbuild test_projected_ledger.js --bundle --platform=node --format=esm --outfile=/tmp/buhay-ledger-test.mjs && node /tmp/buhay-ledger-test.mjs",
-    "test:navigation": "esbuild test_finance_navigation.js --bundle --platform=node --format=esm --outfile=/tmp/buhay-navigation-test.mjs && node /tmp/buhay-navigation-test.mjs"
+    "test:navigation": "esbuild test_finance_navigation.js --bundle --platform=node --format=esm --outfile=/tmp/buhay-navigation-test.mjs && node /tmp/buhay-navigation-test.mjs",
+    "test:integrity": "node test_transaction_concurrency.mjs && node --test test_offline_queue.js && node --test test_transaction_composer.js && esbuild test_onboarding_baseline.js --bundle --platform=node --format=esm --outfile=/tmp/buhay-onboarding-baseline-test.mjs && node /tmp/buhay-onboarding-baseline-test.mjs && node test_backup_roundtrip.js"
   },
   "dependencies": {
     "firebase": "^10.12.2",

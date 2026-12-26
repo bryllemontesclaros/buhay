@@ -1,4 +1,5 @@
 import { today } from './utils'
+import { buildBackupPayload, parseBackupPayload } from './backup'
 import {
   getCurrentBalance,
   getBuhayNetWorth,
@@ -268,90 +269,12 @@ export function generateStructuredCSV(data = {}, profile = {}, symbol = '₱') {
   return csvContent
 }
 
-/**
- * Generate a clean, typed Version 3 JSON Backup payload
- */
-export function generateCleanJSONBackup(data = {}, profile = {}) {
-  return {
-    $schema: 'https://buhay.app/schemas/backup-v3.json',
-    version: 3,
-    exportedAt: new Date().toISOString(),
-    app: 'Buhay',
-    user: {
-      displayName: profile.name || profile.displayName || '',
-      email: profile.email || '',
-      currency: profile.currency || 'PHP',
-    },
-    counts: {
-      income: (data.income || []).length,
-      expenses: (data.expenses || []).length,
-      transfers: (data.transfers || []).length,
-      accounts: (data.accounts || []).length,
-      bills: (data.bills || []).length,
-      budgets: (data.budgets || []).length,
-      goals: (data.goals || []).length,
-      debts: (data.debts || []).length,
-      portfolioHoldings: (data.portfolioHoldings || []).length,
-    },
-    data: {
-      accounts: data.accounts || [],
-      income: data.income || [],
-      expenses: data.expenses || [],
-      transfers: data.transfers || [],
-      bills: data.bills || [],
-      budgets: data.budgets || [],
-      goals: data.goals || [],
-      debts: data.debts || [],
-      portfolioHoldings: data.portfolioHoldings || [],
-      receipts: data.receipts || [],
-      calendarEvents: data.calendarEvents || [],
-    },
-  }
+/** Generate a versioned portable JSON backup; absent collections remain absent. */
+export function generateCleanJSONBackup(data = {}, profile) {
+  return buildBackupPayload(data, profile)
 }
 
-/**
- * Safely parse and normalize an imported JSON backup (supports v1, v2, v3)
- */
+/** Parse older flat/enveloped backups and current v4 without inventing empty collections. */
 export function parseAndValidateBackup(jsonText) {
-  let parsed
-  try {
-    parsed = JSON.parse(jsonText)
-  } catch {
-    throw new Error('Invalid JSON format. Please upload a valid Buhay backup file.')
-  }
-
-  if (!parsed || typeof parsed !== 'object') {
-    throw new Error('Unrecognized backup structure.')
-  }
-
-  const raw = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed
-
-  const normalizeArray = arr => (Array.isArray(arr) ? arr.filter(Boolean) : [])
-
-  const normalized = {
-    accounts: normalizeArray(raw.accounts),
-    income: normalizeArray(raw.income),
-    expenses: normalizeArray(raw.expenses),
-    transfers: normalizeArray(raw.transfers),
-    bills: normalizeArray(raw.bills),
-    budgets: normalizeArray(raw.budgets),
-    goals: normalizeArray(raw.goals),
-    debts: normalizeArray(raw.debts),
-    portfolioHoldings: normalizeArray(raw.portfolioHoldings),
-    receipts: normalizeArray(raw.receipts),
-    calendarEvents: normalizeArray(raw.calendarEvents),
-  }
-
-  const totalRecords = Object.values(normalized).reduce((sum, arr) => sum + arr.length, 0)
-
-  if (totalRecords === 0) {
-    throw new Error('The backup file contains no valid financial records.')
-  }
-
-  return {
-    version: parsed.version || (parsed.$schema ? 3 : 2),
-    exportedAt: parsed.exportedAt || null,
-    totalRecords,
-    normalized,
-  }
+  return parseBackupPayload(jsonText)
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react'
+import { useMemo, useState, useEffect, useRef } from 'react'
 import ModalShell from '../components/ui/ModalShell'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { fsDeleteTransaction, fsDeleteTransfer, fsSetTransactionPaymentStatus, fsUpdateTransaction } from '../lib/firestore'
@@ -21,6 +21,7 @@ import { confirmApp, confirmDeleteApp, notifyApp } from '../lib/appFeedback'
 import { formatRecurringDateLabel, isRecurringRecordedOffDueDate } from '../lib/recurrence'
 import { displayValue, fmt, formatDisplayDate, getMonthKey, maskMoney, RECUR_OPTIONS, today, validateAmount } from '../lib/utils'
 import { getBillingCycleOptions } from '../lib/billingCycles'
+import { composerAccountIsLinked, tryBeginTransactionSubmit, endTransactionSubmit } from '../lib/transactionComposerState'
 import DetailsModal from '../components/DetailsModal'
 import SwipeableCard from '../components/SwipeableCard'
 import styles from './Page.module.css'
@@ -43,6 +44,8 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
   const [sortBy, setSortBy] = useState('date-desc')
   const [showFilters, setShowFilters] = useState(false)
   const [editTx, setEditTx] = useState(null)
+  const [editSaving, setEditSaving] = useState(false)
+  const editSubmitLockRef = useRef(false)
   const [editForm, setEditForm] = useState({ desc: '', amount: '', cat: '', subcat: '', presetKey: '', accountId: '', paymentStatus: 'paid' })
   const [detailsMode, setDetailsMode] = useState('')
 
@@ -230,7 +233,12 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
     }
   }
 
+  function closeEdit() {
+    if (!editSubmitLockRef.current) setEditTx(null)
+  }
+
   function openEdit(tx) {
+    if (editSubmitLockRef.current) return
     const nextCat = sanitizeTransactionCategory(tx.type, tx.cat)
     const matchedPreset =
       getPresetByKey(tx.type, tx.presetKey || '')
@@ -257,28 +265,40 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
   }, [isEditCreditCard, editSelectedAccount, editTx?.date, data.debts])
 
   async function handleSaveEdit() {
+    if (editSubmitLockRef.current || !editTx) return
+    const numericAmount = Number.parseFloat(editForm.amount)
     const error = validateAmount(editForm.amount)
-    if (error) {
-      notifyApp({ title: 'Check amount', message: error, tone: 'warning' })
+    if (error || !Number.isFinite(numericAmount)) {
+      notifyApp({ title: 'Check amount', message: error || 'Amount must be a finite positive number.', tone: 'warning' })
       return
     }
     if (!editForm.desc) {
       notifyApp({ title: 'Description needed', message: 'Add a description before saving this transaction.', tone: 'warning' })
       return
     }
-    const collection = editTx.type === 'income' ? 'income' : 'expenses'
-    await fsUpdateTransaction(user.uid, collection, editTx, {
-      desc: editForm.desc,
-      amount: parseFloat(editForm.amount),
-      cat: editForm.cat,
-      subcat: editForm.subcat,
-      presetKey: editForm.presetKey || '',
-      accountId: editForm.accountId,
-      paymentStatus: editForm.paymentStatus,
-      accountBalanceLinked: Boolean(editForm.accountId),
-      ...(isEditCreditCard ? { billingCycle: editForm.billingCycle || 'auto' } : {}),
-    }, data.accounts)
-    setEditTx(null)
+    if (!tryBeginTransactionSubmit(editSubmitLockRef)) return
+    setEditSaving(true)
+    try {
+      const collection = editTx.type === 'income' ? 'income' : 'expenses'
+      await fsUpdateTransaction(user.uid, collection, editTx, {
+        desc: editForm.desc,
+        amount: numericAmount,
+        cat: editForm.cat,
+        subcat: editForm.subcat,
+        presetKey: editForm.presetKey || '',
+        accountId: editForm.accountId,
+        paymentStatus: editForm.paymentStatus,
+        accountBalanceLinked: composerAccountIsLinked(editForm.accountId, editTx),
+        ...(isEditCreditCard ? { billingCycle: editForm.billingCycle || 'auto' } : {}),
+      }, data.accounts)
+      setEditTx(null)
+    } catch (error) {
+      console.error(error)
+      notifyApp({ title: 'Transaction not updated', message: 'Could not save your changes. Check your connection and try again.', tone: 'error' })
+    } finally {
+      endTransactionSubmit(editSubmitLockRef)
+      setEditSaving(false)
+    }
   }
 
   async function handleTogglePaymentStatus(tx) {
@@ -604,7 +624,9 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
       {/* EDIT TRANSACTION MODAL */}
       <ModalShell
         isOpen={!!editTx}
-        onClose={() => setEditTx(null)}
+        onClose={closeEdit}
+        closeOnEscape={!editSaving}
+        closeOnBackdrop={!editSaving}
         title="Edit Transaction"
         overlayClassName={hStyles.modalOverlay}
         className={hStyles.modal}
@@ -615,7 +637,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
               <div className={hStyles.modalEyebrow}>Record Details</div>
               <div id={titleId} className={hStyles.modalTitle}>Edit Transaction</div>
             </div>
-            <button onClick={() => setEditTx(null)} className={hStyles.modalClose}>✕</button>
+            <button onClick={closeEdit} disabled={editSaving} className={hStyles.modalClose}>✕</button>
           </div>
 
             <div className={hStyles.modalBody}>
@@ -624,6 +646,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                 <input
                   className={hStyles.fieldInput}
                   value={editForm.desc}
+                  disabled={editSaving}
                   onChange={e => setEditForm(f => ({ ...f, desc: e.target.value }))}
                   placeholder="Note or merchant"
                   autoFocus
@@ -639,6 +662,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                     min="0"
                     className={hStyles.fieldInputBig}
                     value={editForm.amount}
+                    disabled={editSaving}
                     onChange={e => setEditForm(f => ({ ...f, amount: e.target.value }))}
                   />
                 </div>
@@ -648,6 +672,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                   <select
                     className={hStyles.fieldInput}
                     value={editForm.paymentStatus}
+                    disabled={editSaving}
                     onChange={e => setEditForm(f => ({ ...f, paymentStatus: e.target.value }))}
                   >
                     <option value="paid">Paid ✓</option>
@@ -662,6 +687,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                   <select
                     className={hStyles.fieldInput}
                     value={editForm.cat}
+                    disabled={editSaving}
                     onChange={e => handleEditCategoryChange(e.target.value)}
                   >
                     {editCats.map(c => (
@@ -675,6 +701,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                   <select
                     className={hStyles.fieldInput}
                     value={editForm.subcat}
+                    disabled={editSaving}
                     onChange={e => handleEditSubcategoryChange(e.target.value)}
                   >
                     {editSubcats.map(sub => (
@@ -689,6 +716,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                 <select
                   className={hStyles.fieldInput}
                   value={editForm.accountId}
+                  disabled={editSaving}
                   onChange={e => setEditForm(f => ({ ...f, accountId: e.target.value }))}
                 >
                   <option value="">No account (Virtual ledger only)</option>
@@ -706,6 +734,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                   <select
                     className={hStyles.fieldInput}
                     value={editForm.billingCycle || 'auto'}
+                    disabled={editSaving}
                     onChange={e => setEditForm(f => ({ ...f, billingCycle: e.target.value }))}
                   >
                     {editBillingCycleOptions.map(opt => (
@@ -721,7 +750,9 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                 <button
                   type="button"
                   className={hStyles.btnDeleteModal}
+                  disabled={editSaving}
                   onClick={async () => {
+                    if (editSubmitLockRef.current) return
                     const deleted = await handleDelete(editTx)
                     if (deleted) setEditTx(null)
                   }}
@@ -732,8 +763,9 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                   type="button"
                   className={hStyles.btnSaveModal}
                   onClick={handleSaveEdit}
+                  disabled={editSaving}
                 >
-                  Save Changes
+                  {editSaving ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
             </div>

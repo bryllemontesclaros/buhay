@@ -1,5 +1,7 @@
+import { useRef, useState } from 'react'
 import styles from '../../pages/AppShell.module.css'
 import QuickAdd from '../../pages/QuickAdd'
+import { canDismissTransactionComposer } from '../../lib/transactionComposerState'
 
 export function QuickAddModal({
   quickAddSheet,
@@ -12,16 +14,25 @@ export function QuickAddModal({
   quickAddDefaultDate,
   handleQuickAddTypeChange
 }) {
+  // The child and sheet chrome use the same synchronous lock. React's busy
+  // state disables the close control, while the ref also covers batched clicks.
+  const submitLockRef = useRef(false)
+  const [saving, setSaving] = useState(false)
+  function requestClose() {
+    if (canDismissTransactionComposer(submitLockRef)) closeQuickAdd()
+  }
+
   if (!quickAddSheet.open) return null
 
   return (
     <>
-      <div className={styles.quickAddBackdrop} onClick={closeQuickAdd} aria-hidden="true" />
+      <div className={styles.quickAddBackdrop} onClick={requestClose} aria-hidden="true" />
       <div className={styles.quickAddLayer}>
         <div
           className={styles.quickAddSheet}
           role="dialog"
           aria-modal="true"
+          aria-busy={saving}
           aria-label={quickAddDialogLabel}
         >
           <div className={styles.quickAddHeader}>
@@ -31,7 +42,7 @@ export function QuickAddModal({
                 {quickAddSheet.type === 'income' ? 'Add income' : 'Add expense'}
               </div>
             </div>
-            <button type="button" className={styles.quickAddClose} onClick={closeQuickAdd} aria-label="Close quick add">✕</button>
+            <button type="button" className={styles.quickAddClose} onClick={requestClose} disabled={saving} aria-label="Close quick add">✕</button>
           </div>
           <QuickAdd
             user={user}
@@ -43,7 +54,10 @@ export function QuickAddModal({
             defaultDate={quickAddDefaultDate}
             initialEntry={quickAddSheet.initialEntry}
             onTypeChange={handleQuickAddTypeChange}
-            onClose={closeQuickAdd}
+            submitLockRef={submitLockRef}
+            onSavingChange={setSaving}
+            onClose={requestClose}
+            onSaved={closeQuickAdd}
           />
         </div>
       </div>

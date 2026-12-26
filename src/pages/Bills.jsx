@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { deleteField } from 'firebase/firestore'
-import { fsAdd, fsDel, fsDeleteTransaction, fsMarkBillPaid, fsUpdate } from '../lib/firestore'
+import { fsAdd, fsDel, fsMarkBillPaid, fsUndoBillPayment } from '../lib/firestore'
 import { confirmApp, confirmDeleteApp, notifyApp } from '../lib/appFeedback'
 import { getBillPeriodInfo, getVirtualBills } from '../lib/bills'
 import { fmt, formatDisplayDate, RECUR_OPTIONS, today, playTick, displayValue, maskMoney } from '../lib/utils'
@@ -263,34 +262,31 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
   async function handleUndoPaid(bill) {
     playTick()
     const period = getBillPeriodInfo(bill)
-    const paidPeriodRecord = bill.paidPeriods ? bill.paidPeriods[period.key] : null
-    const expenseId = paidPeriodRecord ? paidPeriodRecord.expenseId : ''
 
     const confirmed = await confirmApp({
       title: `Mark ${bill.name} unpaid?`,
-      message: `This marks the bill unpaid for ${formatDisplayDate(period.dueDate)} and removes its expense from History.`,
+      message: `This marks the bill unpaid for ${formatDisplayDate(period.dueDate)} and removes its linked expense, if any, from History.`,
       confirmLabel: 'Undo and delete expense',
       cancelLabel: 'Cancel',
       tone: 'danger',
     })
     if (!confirmed) return
 
-    if (expenseId) {
-      const expenseObj = (data.expenses || []).find(e => e._id === expenseId)
-      if (expenseObj) {
-        await fsDeleteTransaction(user.uid, 'expenses', expenseObj, data.accounts)
+    try {
+      const undone = await fsUndoBillPayment(user.uid, bill, period.key)
+      if (!undone) {
+        notifyApp({ title: 'No payment to undo', message: 'The selected payment is no longer recorded. Refresh to see the current bill status.', tone: 'info' })
+        return
       }
+      notifyApp({ title: 'Bill unpaid', message: 'Bill status was undone and its linked transaction, if any, removed.', tone: 'success' })
+    } catch (error) {
+      console.error('Could not undo bill payment', error)
+      notifyApp({
+        title: 'Payment not undone',
+        message: error.message?.startsWith('Bill payment changed') ? error.message : 'Could not undo this payment right now. Check your connection and try again.',
+        tone: 'error',
+      })
     }
-
-    await fsUpdate(user.uid, 'bills', bill._id, {
-      [`paidPeriods.${period.key}`]: deleteField(),
-      paid: false,
-      paidAt: null,
-      lastPaidPeriod: '',
-      lastPaidExpenseId: '',
-    })
-
-    notifyApp({ title: 'Bill unpaid', message: 'Bill status was undone and its transaction removed.', tone: 'success' })
   }
 
   async function handleDeleteBill(bill) {

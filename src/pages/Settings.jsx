@@ -13,7 +13,7 @@ import {
 } from 'firebase/auth'
 import { deleteField } from 'firebase/firestore'
 import { auth, getEmailActionSettings, getVerificationEmailErrorMessage, sendVerificationEmailSafe } from '../lib/firebase'
-import { fsAdd, fsDeleteAccountData, fsResetFinancialData, fsRestoreBackup, fsSetProfile } from '../lib/firestore'
+import { fsAdd, fsDeleteAccountData, fsResetFinancialData, fsReadBackupSnapshot, fsRestoreBackup, fsSetProfile } from '../lib/firestore'
 import { LEGAL_CONTACT_EMAIL, LEGAL_CONTACT_HREF, LEGAL_OPERATOR_NAME } from '../lib/legal'
 import { DEFAULT_NOTIFICATION_PREFS, getNotificationPrefs } from '../lib/notifications'
 import { generateStructuredCSV, generateCleanJSONBackup, parseAndValidateBackup } from '../lib/exportEngine'
@@ -104,61 +104,22 @@ const DONATION_WALLETS = [
 ]
 
 
-function normalizeBackupArray(value) {
-  if (value == null) return []
-  if (!Array.isArray(value)) throw new Error('Invalid backup file format.')
-  return value
-}
-
-function sanitizeProfileBackup(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
-  const {
-    billingPlan,
-    billingStatus,
-    billingProvider,
-    billingMode,
-    billingReferenceNumber,
-    billingActivatedAt,
-    billingLinkId,
-    billingCanceledAt,
-    importUsage,
-    ...rest
-  } = value
-  return rest
-}
-
-function parseBackupPayload(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new Error('Invalid backup file.')
-  }
-
-  const hasValidProfile = raw.profile == null || (typeof raw.profile === 'object' && !Array.isArray(raw.profile))
-  if (!hasValidProfile) {
-    throw new Error('Invalid profile data in backup.')
-  }
-
-  return {
-    version: raw.version || 1,
-    exportedAt: typeof raw.exportedAt === 'string' ? raw.exportedAt : '',
-    income: normalizeBackupArray(raw.income),
-    expenses: normalizeBackupArray(raw.expenses),
-    bills: normalizeBackupArray(raw.bills),
-    goals: normalizeBackupArray(raw.goals),
-    accounts: normalizeBackupArray(raw.accounts),
-    budgets: normalizeBackupArray(raw.budgets),
-    receipts: normalizeBackupArray(raw.receipts),
-    transfers: normalizeBackupArray(raw.transfers),
-    calendarEvents: normalizeBackupArray(raw.calendarEvents),
-    portfolioHoldings: normalizeBackupArray(raw.portfolioHoldings),
-    profile: sanitizeProfileBackup(raw.profile || {}),
-  }
-}
-
 function buildBackupSummary(backup) {
-  return BACKUP_COLLECTIONS.map(item => ({
-    ...item,
-    count: Array.isArray(backup[item.key]) ? backup[item.key].length : 0,
-  }))
+  const summary = BACKUP_COLLECTIONS.map(item => {
+    const included = Object.prototype.hasOwnProperty.call(backup, item.key)
+    return {
+      key: item.key,
+      label: included ? item.label : `${item.label} (not included)`,
+      count: included ? backup[item.key].length : '—',
+    }
+  })
+  const hasProfile = Object.prototype.hasOwnProperty.call(backup, 'profile')
+  summary.push({
+    key: 'profile',
+    label: hasProfile ? 'Profile settings' : 'Profile settings (not included)',
+    count: hasProfile ? Object.keys(backup.profile).length : '—',
+  })
+  return summary
 }
 
 async function copyToClipboard(text) {
@@ -284,6 +245,8 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   const [restorePreview, setRestorePreview] = useState(null)
   const [restoreMsg, setRestoreMsg] = useState({ text: '', ok: false })
   const [restoreLoading, setRestoreLoading] = useState(false)
+  const [backupBusy, setBackupBusy] = useState(false)
+  const backupBusyRef = useRef(false)
   const [feedbackModal, setFeedbackModal] = useState(null)
   const [feedbackSending, setFeedbackSending] = useState(false)
   const [feedbackSaved, setFeedbackSaved] = useState('')
@@ -471,6 +434,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
 
 
   function exportCSV() {
+    if (backupBusyRef.current) return
     try {
       const csv = generateStructuredCSV(data, profile, s)
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
@@ -487,9 +451,23 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
     }
   }
 
-  function exportJSON() {
+  function beginBackupOperation() {
+    if (backupBusyRef.current || resetting || deleteAccountLoading) return false
+    backupBusyRef.current = true
+    setBackupBusy(true)
+    return true
+  }
+
+  function endBackupOperation() {
+    backupBusyRef.current = false
+    setBackupBusy(false)
+  }
+
+  async function exportJSON() {
+    if (!beginBackupOperation()) return
     try {
-      const payload = generateCleanJSONBackup(data, profile)
+      const snapshot = await fsReadBackupSnapshot(user.uid)
+      const payload = generateCleanJSONBackup(snapshot.data, snapshot.profile)
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
@@ -500,14 +478,23 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
       setJsonExportDone(true)
       window.setTimeout(() => setJsonExportDone(false), 3000)
     } catch {
-      notifyApp({ title: 'Backup failed', message: 'Could not export JSON backup.', tone: 'error' })
+      notifyApp({ title: 'Backup failed', message: 'Could not read a complete backup from the server. Check your connection and try again.', tone: 'error' })
+    } finally {
+      endBackupOperation()
     }
   }
 
   async function handleRestoreFile(event) {
-    const file = event.target.files?.[0]
+    const input = event.target
+    const file = input.files?.[0]
     if (!file) return
+    if (!beginBackupOperation()) {
+      input.value = ''
+      return
+    }
 
+    setRestorePreview(null)
+    setRestoreMode('merge')
     setRestoreMsg({ text: '', ok: false })
     try {
       const text = await file.text()
@@ -515,50 +502,65 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
       setRestorePreview({
         fileName: file.name,
         exportedAt: parsed.exportedAt,
-        summary: `${parsed.totalRecords} financial records ready to restore (Backup Schema v${parsed.version})`,
+        summary: buildBackupSummary(parsed.normalized),
         backup: parsed.normalized,
       })
       setRestoreMsg({ text: 'Backup file loaded and verified. Review before restoring.', ok: true })
     } catch (error) {
-      setRestorePreview(null)
       setRestoreMsg({ text: error.message || 'Could not read that backup file.', ok: false })
     } finally {
-      event.target.value = ''
+      input.value = ''
+      endBackupOperation()
     }
   }
 
+  function selectRestoreMode(mode) {
+    if (!backupBusyRef.current) setRestoreMode(mode)
+  }
+
   async function handleRestoreBackup() {
-    if (!restorePreview?.backup) return
-
-    const confirmed = await confirmApp({
-      title: restoreMode === 'replace' ? 'Replace current data?' : 'Merge backup?',
-      message: restoreMode === 'replace'
-        ? 'This will replace current income, expenses, bills, goals, accounts, budgets, receipts, transfers, and calendar reminders with this backup.'
-        : 'This will merge the backup into your current Buhay data, including accounts, bills, budgets, and transactions. Matching document ids will be updated.',
-      confirmLabel: restoreMode === 'replace' ? 'Replace data' : 'Merge backup',
-      cancelLabel: 'Cancel',
-      tone: restoreMode === 'replace' ? 'danger' : 'default',
-    })
-    if (!confirmed) return
-
+    if (!restorePreview?.backup || !beginBackupOperation()) return
+    const backup = restorePreview.backup
+    const mode = restoreMode
     setRestoreLoading(true)
-    setRestoreMsg({ text: '', ok: false })
     try {
-      await fsRestoreBackup(user.uid, restorePreview.backup, restoreMode)
+      const confirmed = await confirmApp({
+        title: mode === 'replace' ? 'Replace current data?' : 'Merge backup?',
+        message: mode === 'replace'
+          ? 'Only included collections and profile settings will be replaced. A collection with 0 records will be cleared; omitted data stays unchanged. For point-in-time recovery, choose a known complete backup. Avoid editing Buhay on other devices until the restore finishes. Receipt image files are not included.'
+          : 'Matching records, including account balances, may be overwritten while unmatched records are retained. This can mix different snapshots. Choose Replace with a known complete backup for point-in-time recovery. Avoid editing Buhay on other devices during restoration. Receipt image files are not included.',
+        confirmLabel: mode === 'replace' ? 'Replace data' : 'Merge backup',
+        cancelLabel: 'Cancel',
+        tone: mode === 'replace' ? 'danger' : 'default',
+      })
+      if (!confirmed) return
+
+      setRestoreMsg({ text: '', ok: false })
+      await fsRestoreBackup(user.uid, backup, mode)
       setRestoreMsg({
-        text: restoreMode === 'replace'
-          ? 'Backup restored. Current app data was replaced.'
+        text: mode === 'replace'
+          ? 'Backup restored. Included data was replaced; omitted data was preserved.'
           : 'Backup restored. Current app data was merged.',
         ok: true,
       })
-    } catch {
-      setRestoreMsg({ text: 'Restore failed. Please try again.', ok: false })
+      setRestorePreview(null)
+    } catch (error) {
+      const incomplete = error?.code === 'backup/rollback-incomplete'
+      if (incomplete) setRestorePreview(null)
+      setRestoreMsg({
+        text: incomplete
+          ? 'Restore failed and rollback was incomplete. Export and review your current data before uploading a backup again.'
+          : 'Restore failed. Check your connection and try again.',
+        ok: false,
+      })
     } finally {
       setRestoreLoading(false)
+      endBackupOperation()
     }
   }
 
   async function handleReset() {
+    if (backupBusyRef.current) return
     const confirmed = await confirmApp({
       title: 'Reset financial records?',
       message: 'This permanently deletes your transactions, receipts, accounts, credit cards, debts, bills, budgets, and savings records while keeping your account login active. This cannot be undone.',
@@ -566,7 +568,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
       cancelLabel: 'Cancel',
       tone: 'danger',
     })
-    if (!confirmed) return
+    if (!confirmed || backupBusyRef.current) return
     setResetting(true)
     try {
       await fsResetFinancialData(user.uid)
@@ -716,7 +718,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
     showStatementModal, setShowStatementModal,
     exportDone, exportCSV, jsonExportDone, exportJSON,
     restoreInputRef, handleRestoreFile, restoreMsg, restorePreview,
-    restoreMode, setRestoreMode, restoreExportedAt, restoreLoading, handleRestoreBackup,
+    restoreMode, setRestoreMode: selectRestoreMode, restoreExportedAt, restoreLoading, handleRestoreBackup, backupBusy,
     money, totalTx, savingsTotal, s,
     resetDone, resetting, handleReset,
     deleteAccountForm, setDeleteAccountForm, deleteAccountMsg, deleteAccountLoading, handleDeleteAccount,
