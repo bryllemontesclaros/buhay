@@ -207,7 +207,8 @@
 }
 
 .nav {
-  display: flex;
+  display: grid;
+  grid-template-columns: 40px minmax(150px, 1fr) 40px auto;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -222,6 +223,9 @@
   border-radius: 10px;
   background: transparent;
   cursor: pointer;
+  width: 150px;
+  justify-content: center;
+  box-sizing: border-box;
   transition: background 0.15s ease;
 }
 
@@ -2146,9 +2150,9 @@
   .calendarCard { padding: 0 0 8px; }
   .calHeader { gap: 9px; margin-bottom: 10px; padding-bottom: 10px; }
   .calHeaderTop { flex-wrap: wrap; gap: 8px; }
-  .nav { width: 100%; gap: 5px; }
+  .nav { width: 100%; gap: 5px; grid-template-columns: 34px minmax(132px, 1fr) 34px auto; }
   .navBtn { width: 34px; height: 34px; min-width: 34px; min-height: 34px; max-width: 34px; max-height: 34px; flex-basis: 34px; }
-  .monthJumpWrap { flex: 1; justify-content: center; }
+  .monthJumpWrap { width: 132px; justify-self: center; }
   .monthLabel { font-size: 16px; }
   .todayNavBtn { min-height: 34px; }
   .viewToggleWrap { width: 100%; }
