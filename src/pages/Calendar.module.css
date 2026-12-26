@@ -2150,7 +2150,7 @@
   .calendarCard { padding: 0 0 8px; }
   .calHeader { gap: 9px; margin-bottom: 10px; padding-bottom: 10px; }
   .calHeaderTop { flex-wrap: wrap; gap: 8px; }
-  .nav { width: 100%; gap: 5px; grid-template-columns: 34px minmax(132px, 1fr) 34px auto; }
+  .nav { display: grid; width: 100%; gap: 5px; grid-template-columns: 34px minmax(132px, 1fr) 34px auto; }
   .navBtn { width: 34px; height: 34px; min-width: 34px; min-height: 34px; max-width: 34px; max-height: 34px; flex-basis: 34px; }
   .monthJumpWrap { width: 132px; justify-self: center; }
   .monthLabel { font-size: 16px; }
