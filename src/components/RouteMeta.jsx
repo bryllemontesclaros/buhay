@@ -46,8 +46,8 @@ export default function RouteMeta({
   imageAlt = DEFAULT_OG_IMAGE_ALT,
 }) {
   useEffect(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : DEFAULT_ORIGIN
-    const canonicalUrl = `${origin}${path}`
+    // Keep previews and alternate hosts from becoming duplicate search URLs.
+    const canonicalUrl = `${DEFAULT_ORIGIN}${path}`
 
     document.title = title
     upsertMetaByName('description', description)
