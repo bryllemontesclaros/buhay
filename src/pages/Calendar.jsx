@@ -2350,7 +2350,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                 action={
                   <button
                     type="button"
-                    onClick={() => { playTick(); setShowModal(true); }}
+                    onClick={() => openComposer('expense')}
                     style={{
                       background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
                       border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
