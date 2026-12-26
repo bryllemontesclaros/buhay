@@ -97,6 +97,14 @@
 
 .heroCopy { max-width: 560px; }
 
+.eyebrow {
+  margin: 0 0 14px;
+  color: var(--accent);
+  font: 700 11px/1.2 var(--font-body);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
 .hero h1 {
   margin: 0;
   font: 600 clamp(38px, 4.6vw, 62px)/1.06 var(--font-display);
@@ -233,6 +241,21 @@
   letter-spacing: -0.01em;
 }
 .capabilities p { max-width: 34ch; color: var(--text2); font-size: 14px; line-height: 1.55; }
+.capabilityIndex { display: block; margin-bottom: 12px; color: var(--accent); font: 500 12px var(--font-mono); }
+
+.trust {
+  width: min(100% - 64px, 1280px);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  gap: clamp(32px, 8vw, 120px);
+  padding: 52px 0 64px;
+  border-top: 1px solid var(--rule);
+}
+.trust h2 { margin: 0; font: 600 clamp(27px, 3vw, 40px)/1.1 var(--font-display); letter-spacing: -.02em; }
+.trustList { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.trustList p { display: grid; gap: 8px; margin: 0; color: var(--text); font-size: 14px; line-height: 1.45; }
+.trustList span { color: var(--text2); }
 
 .footer {
   min-height: 68px;
@@ -260,7 +283,8 @@
   .header,
   .footer,
   .hero,
-  .capabilities { width: min(100% - 36px, 1280px); }
+  .capabilities,
+  .trust { width: min(100% - 36px, 1280px); }
   .header { min-height: 64px; }
   .hero { padding: 32px 0 36px; gap: 28px; }
   .heroActions { gap: 12px; }
@@ -282,6 +306,8 @@
   .previewSchedule { padding: 10px 12px 12px; border-top: 1px solid var(--rule); border-left: 0; }
   .eventRow { min-height: 40px; }
   .capabilities { grid-template-columns: 1fr; gap: 22px; padding-top: 24px; padding-bottom: 28px; }
+  .trust { grid-template-columns: 1fr; gap: 24px; padding: 36px 0 42px; }
+  .trustList { grid-template-columns: 1fr; gap: 18px; }
   .footer { align-items: flex-start; flex-direction: column; justify-content: center; gap: 10px; padding: 16px 0 calc(16px + env(safe-area-inset-bottom)); }
 }
 

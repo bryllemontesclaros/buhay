@@ -177,7 +177,7 @@ export default function Onboarding({ user, onComplete }) {
       }
 
       await fsCompleteOnboarding(user.uid, payload)
-      notifyApp('Financial cockpit initialized!', { type: 'success' })
+      notifyApp('Your money view is ready.', { type: 'success' })
       if (onComplete) onComplete()
     } catch (err) {
       notifyApp('Failed to initialize setup. Please try again.', { type: 'error' })
@@ -464,7 +464,7 @@ export default function Onboarding({ user, onComplete }) {
                   onClick={handleFinish}
                   disabled={saving}
                 >
-                  {saving ? 'Initializing Cockpit...' : 'Launch My Financial Cockpit →'}
+                  {saving ? 'Setting up your calendar...' : 'Open my calendar →'}
                 </button>
               </div>
 

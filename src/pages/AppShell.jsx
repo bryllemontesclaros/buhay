@@ -342,7 +342,7 @@ export default function AppShell({ user }) {
   const [mobileNavMenuOpen, setMobileNavMenuOpen] = useState(false)
   const mobileMoreSheetRef = useRef(null)
   const mobileMoreLastFocusRef = useRef(null)
-  const [collapsedSections, setCollapsedSections] = useState({ 'Insights & tools': true })
+  const [collapsedSections, setCollapsedSections] = useState({ 'More tools': true })
   const [workspaceDropdownOpen, setWorkspaceDropdownOpen] = useState(false)
   const [calendarQuickAddDate, setCalendarQuickAddDate] = useState('')
   const [emailVerified, setEmailVerified] = useState(() => Boolean(auth.currentUser?.emailVerified || user?.emailVerified))
@@ -792,8 +792,8 @@ export default function AppShell({ user }) {
     { id: 'budget', label: 'Budgets', iconKey: 'budget', section: 'Planning' },
     { id: 'savings', label: 'Savings goals', iconKey: 'savings', section: 'Planning' },
     { id: 'debts', label: 'Debt & cards', iconKey: 'debts', section: 'Planning' },
-    { id: 'crypto', label: 'Crypto portfolio', iconKey: 'portfolio', section: 'Insights & tools' },
-    { id: 'breakdown', label: 'Insights', iconKey: 'breakdown', section: 'Insights & tools' },
+    { id: 'crypto', label: 'Crypto portfolio', iconKey: 'portfolio', section: 'More tools' },
+    { id: 'breakdown', label: 'Insights', iconKey: 'breakdown', section: 'More tools' },
   ]
 
   const financePages = {
@@ -847,7 +847,7 @@ export default function AppShell({ user }) {
   ]
   const mobileMoreGroups = [
     { title: 'Planning', items: financeMoreNav.filter(n => n.section === 'Planning') },
-    { title: 'Insights & tools', items: financeMoreNav.filter(n => n.section === 'Insights & tools') },
+    { title: 'More tools', items: financeMoreNav.filter(n => n.section === 'More tools') },
     { title: 'Settings', items: mobileMoreNav.filter(n => n.section === 'Settings') },
   ].filter(g => g.items.length)
   const mobileMoreTitle = 'More'

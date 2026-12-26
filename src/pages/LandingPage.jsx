@@ -48,10 +48,11 @@ export default function LandingPage() {
       <main>
         <section className={styles.hero}>
           <div className={styles.heroCopy}>
-            <h1>Know what you have today. See what your money is set to do next.</h1>
+            <p className={styles.eyebrow}>A clear daily money ledger</p>
+            <h1>See today’s balance. Know what’s coming next.</h1>
             <div className={styles.heroActions}>
               <button type="button" className={styles.startButton} onClick={handleStart}>{isSignedIn ? 'Open your calendar' : 'Get started'}</button>
-              <span className={styles.reassurance}>Accounts, cashflow, and your day-by-day history.</span>
+              <span className={styles.reassurance}>Your accounts, upcoming commitments, and recent activity in one calm view.</span>
             </div>
           </div>
 
@@ -78,7 +79,7 @@ export default function LandingPage() {
                 </div>
               </div>
               <div className={styles.previewSchedule}>
-                <div className={styles.scheduleHeading}><strong>Monthly averages</strong><span>2 entries</span></div>
+                <div className={styles.scheduleHeading}><strong>Scheduled entries</strong><span>2 entries</span></div>
                 {days.map(item => <div className={styles.eventRow} key={item.day}>
                   <span className={styles.date}>{item.day}</span>
                   <span className={styles.eventName}>{item.name}</span>
@@ -90,9 +91,18 @@ export default function LandingPage() {
         </section>
 
         <section className={styles.capabilities} aria-label="What Buhay helps you track">
-          <div><h2>Accounts</h2><p>Keep cash, bank, and e-wallet balances together in one view.</p></div>
-          <div><h2>Cashflow</h2><p>See how scheduled income and expenses shape the balance ahead.</p></div>
-          <div><h2>History</h2><p>Review what changed and when, with a clear record of transactions.</p></div>
+          <div><span className={styles.capabilityIndex}>01</span><h2>Know your balance</h2><p>Keep cash, bank, and e-wallet balances together in one view.</p></div>
+          <div><span className={styles.capabilityIndex}>02</span><h2>See what’s ahead</h2><p>Scheduled income and expenses show how your balance may change.</p></div>
+          <div><span className={styles.capabilityIndex}>03</span><h2>Review activity</h2><p>See what changed and when, with a clear record of transactions.</p></div>
+        </section>
+
+        <section className={styles.trust} aria-label="Buhay privacy and control">
+          <div><span className={styles.eyebrow}>Built for personal records</span><h2>Your money stays understandable.</h2></div>
+          <div className={styles.trustList}>
+            <p><strong>No bank passwords</strong><span>You enter the balances and records you want to track.</span></p>
+            <p><strong>You stay in control</strong><span>Export your data or remove it from your account whenever you choose.</span></p>
+            <p><strong>Private by design</strong><span>Your finance records are separated under your account.</span></p>
+          </div>
         </section>
       </main>
 

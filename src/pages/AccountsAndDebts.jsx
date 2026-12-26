@@ -59,7 +59,7 @@ export default function AccountsAndDebts({ user, data, profile = {}, symbol, pri
         <div className={tStyles.wealthHeroTop}>
           <span className={tStyles.wealthHeroLabel}>Total Estimated Net Worth</span>
           <span className={tStyles.wealthHeroBadge}>
-            {activeTab === 'accounts' ? 'Asset Accounts' : activeTab === 'crypto' ? 'Crypto Portfolio' : 'Debt Payoffs'}
+            {activeTab === 'accounts' ? 'Accounts' : activeTab === 'crypto' ? 'Crypto portfolio' : 'Debt & cards'}
           </span>
         </div>
         <div className={tStyles.wealthHeroVal}>

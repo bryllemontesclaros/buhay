@@ -2746,7 +2746,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
       <div className={calStyles.scheduleCard}>
         <div className={calStyles.scheduleHeader}>
           <div className={calStyles.scheduleHeaderLeft}>
-            <div className={calStyles.scheduleKicker}>Predictive Timeline</div>
+            <div className={calStyles.scheduleKicker}>Upcoming activity</div>
             <div className={calStyles.scheduleTitleRow}>
               <h3 className={calStyles.scheduleTitle}>
                 Monthly Schedule & Upcoming Events
