@@ -1,7 +1,7 @@
-/* Landing page — "Daylight ledger": warm paper, ink type, one clear promise. */
+/* Landing page — a quiet, editorial money notebook. */
 
 .page {
-  --bg: #f3eee3;
+  --bg: #f5f0e6;
   --surface: #fffcf4;
   --surface2: #f8f3e7;
   --text: #1c2a24;
@@ -18,7 +18,9 @@
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background:
+    linear-gradient(90deg, rgba(23, 92, 67, .035) 1px, transparent 1px) 0 0 / 72px 72px,
+    var(--bg);
   color: var(--text);
   color-scheme: light;
 }
@@ -36,7 +38,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 0;
+  position: relative;
+  z-index: 1;
 }
 
 .header :global(a) { color: var(--text); }
@@ -89,9 +93,9 @@
 .hero {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
   align-items: center;
-  gap: clamp(32px, 5vw, 72px);
+  gap: clamp(32px, 7vw, 104px);
   padding: clamp(48px, 7vw, 96px) 0 clamp(40px, 5vw, 72px);
 }
 
@@ -107,7 +111,8 @@
 
 .hero h1 {
   margin: 0;
-  font: 600 clamp(38px, 4.6vw, 62px)/1.06 var(--font-display);
+  max-width: 10ch;
+  font: 600 clamp(42px, 5.2vw, 72px)/.99 var(--font-display);
   letter-spacing: -0.025em;
   color: var(--text);
   text-wrap: balance;
@@ -127,9 +132,9 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--rule);
-  border-radius: 12px;
+  border-radius: 3px;
   background: var(--surface);
-  box-shadow: 0 2px 4px rgba(60, 45, 20, 0.05), 0 24px 56px -24px rgba(60, 45, 20, 0.28);
+  box-shadow: 12px 12px 0 rgba(23, 92, 67, .09), 0 24px 56px -24px rgba(60, 45, 20, 0.28);
   color-scheme: light;
 }
 
@@ -192,7 +197,7 @@
   justify-content: space-between;
   padding: 10px 3px 11px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 2px;
   background: var(--surface);
   color: var(--text);
   font-size: 13px;
@@ -249,9 +254,10 @@
   display: grid;
   grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
   gap: clamp(32px, 8vw, 120px);
-  padding: 52px 0 64px;
+  padding: 72px 0 78px;
   border-top: 1px solid var(--rule);
 }
+.trust h2 { max-width: 12ch; }
 .trust h2 { margin: 0; font: 600 clamp(27px, 3vw, 40px)/1.1 var(--font-display); letter-spacing: -.02em; }
 .trustList { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .trustList p { display: grid; gap: 8px; margin: 0; color: var(--text); font-size: 14px; line-height: 1.45; }

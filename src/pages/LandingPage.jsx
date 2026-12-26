@@ -48,11 +48,11 @@ export default function LandingPage() {
       <main>
         <section className={styles.hero}>
           <div className={styles.heroCopy}>
-            <p className={styles.eyebrow}>A clear daily money ledger</p>
-            <h1>See today’s balance. Know what’s coming next.</h1>
+            <p className={styles.eyebrow}>A money notebook for real life</p>
+            <h1>Make room for the life you’re planning.</h1>
             <div className={styles.heroActions}>
               <button type="button" className={styles.startButton} onClick={handleStart}>{isSignedIn ? 'Open your calendar' : 'Get started'}</button>
-              <span className={styles.reassurance}>Your accounts, upcoming commitments, and recent activity in one calm view.</span>
+              <span className={styles.reassurance}>Buhay keeps the everyday money stuff in one place—so you can make the next decision with a little more ease.</span>
             </div>
           </div>
 
@@ -91,9 +91,9 @@ export default function LandingPage() {
         </section>
 
         <section className={styles.capabilities} aria-label="What Buhay helps you track">
-          <div><span className={styles.capabilityIndex}>01</span><h2>Know your balance</h2><p>Keep cash, bank, and e-wallet balances together in one view.</p></div>
-          <div><span className={styles.capabilityIndex}>02</span><h2>See what’s ahead</h2><p>Scheduled income and expenses show how your balance may change.</p></div>
-          <div><span className={styles.capabilityIndex}>03</span><h2>Review activity</h2><p>See what changed and when, with a clear record of transactions.</p></div>
+          <div><span className={styles.capabilityIndex}>01 / keep close</span><h2>Everything you’re carrying</h2><p>Cash, bank accounts, and e-wallets together—without the spreadsheet feeling.</p></div>
+          <div><span className={styles.capabilityIndex}>02 / look ahead</span><h2>The month, before it happens</h2><p>See the bills, paydays, and plans that will shape your balance next.</p></div>
+          <div><span className={styles.capabilityIndex}>03 / stay yours</span><h2>A record you can trust</h2><p>Simple entries, clear history, and control over the information you keep.</p></div>
         </section>
 
         <section className={styles.trust} aria-label="Buhay privacy and control">
