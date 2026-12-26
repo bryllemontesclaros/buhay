@@ -258,9 +258,11 @@
   box-sizing: border-box;
 }
 
-.accountCard:hover {
-  border-color: color-mix(in srgb, var(--account-tone) 24%, var(--border2));
-  background: var(--surface2);
+@media (hover: hover) and (pointer: fine) {
+  .accountCard:hover {
+    border-color: color-mix(in srgb, var(--account-tone) 24%, var(--border2));
+    background: var(--surface2);
+  }
 }
 
 .accountCardMain {
