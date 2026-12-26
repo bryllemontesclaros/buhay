@@ -11,7 +11,7 @@ import {
   sanitizeTransactionCategory,
   sanitizeTransactionSubcategory,
 } from '../lib/transactionOptions'
-import { confirmDeleteApp, notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { fmt, today, RECUR_OPTIONS, validateAmount } from '../lib/utils'
 import styles from './Page.module.css'
 
@@ -24,6 +24,7 @@ function getIncomeDraft(accounts = []) {
 }
 
 export default function Income({ user, data, symbol }) {
+  const { confirmDeleteApp, notifyApp } = createAccountFeedback(user?.uid)
   const s = symbol || '₱'
   const [form, setForm] = useState(() => getIncomeDraft(data.accounts))
   const [showPresetBrowser, setShowPresetBrowser] = useState(false)

@@ -4,10 +4,12 @@ import BrandLogo from '../components/BrandLogo'
 import { signOut } from 'firebase/auth'
 import { auth, getVerificationEmailErrorMessage, sendVerificationEmailSafe } from '../lib/firebase'
 import { fsSetProfile, fsSyncDueLinkedTransactions, listenCol, listenProfile } from '../lib/firestore'
-import { processOfflineQueue } from '../lib/offlineQueue'
+import { processOfflineQueue, withOfflineQueueLogout } from '../lib/offlineQueue'
+import { ACCOUNT_DATA_COLLECTIONS, applyAccountSnapshot, createAccountHydration, createUidGenerationGuard, isAccountHydrated } from '../lib/accountHydration'
+import { PageLoader } from '../components/Loading'
 import { getInitials, getCurrencySymbol, today, playTick } from '../lib/utils'
 import { getReferenceRates } from '../lib/currencyRates'
-import { notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { isUnpaidBillBackedExpense } from '../lib/bills'
 import { adaptLegacyFinanceData } from '../lib/ledgerAdapter'
 import { resolveFinancePage } from '../lib/financeNavigation'
@@ -314,27 +316,18 @@ const DEFAULT_SPACE_PAGES = {
   buhay: 'calendar',
 }
 
-export default function AppShell({ user }) {
+export default function AppShell({ user, deletionRecovery = 'idle' }) {
+  const deletionOnly = deletionRecovery !== 'idle'
+  const { notifyApp } = createAccountFeedback(user?.uid)
   const [activeSpace, setActiveSpace] = useState('buhay')
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [page, setPage] = useState(DEFAULT_SPACE_PAGES.buhay)
   const [routeSubTab, setRouteSubTab] = useState('')
 
-  const [data, setData] = useState({
-    income: [],
-    expenses: [],
-    bills: [],
-    goals: [],
-    accounts: [],
-    budgets: [],
-    debts: [],
-    receipts: [],
-    transfers: [],
-    calendarEvents: [],
-    balanceOverrideLog: [],
-  })
-
-  const [profile, setProfile] = useState({})
+  const [accountState, setAccountState] = useState(() => createAccountHydration(user.uid))
+  const activeAccountState = accountState.uid === user.uid ? accountState : createAccountHydration(user.uid)
+  const { data, profile } = activeAccountState
+  const accountReady = isAccountHydrated(activeAccountState, user.uid)
   const [quickAddSheet, setQuickAddSheet] = useState({ open: false, mode: 'manual', type: 'expense', initialEntry: null })
   const [spaceActionRequest, setSpaceActionRequest] = useState(null)
   const [buhayActionRequest, setBuhayActionRequest] = useState(null)
@@ -350,6 +343,8 @@ export default function AppShell({ user }) {
   const [verifySending, setVerifySending] = useState(false)
   const quickAddFocusProxyRef = useRef(null)
   const [syncIssue, setSyncIssue] = useState(null)
+  const logoutBusyRef = useRef(false)
+  const [logoutBusy, setLogoutBusy] = useState(false)
   const [billPaymentTarget, setBillPaymentTarget] = useState(null)
   const [debtPaymentTarget, setDebtPaymentTarget] = useState(null)
   const [chromeMode, setChromeMode] = useState({ compact: false, hidden: false })
@@ -366,7 +361,7 @@ export default function AppShell({ user }) {
 
   // Auto-trigger tour if user enters a space for the first time after registering
   useEffect(() => {
-    if (!profile || Object.keys(profile).length === 0) return
+    if (deletionOnly || !accountReady || !profile || Object.keys(profile).length === 0) return
     
     // Only auto-trigger if they recently finished registration onboarding in this session
     const justRegistered = sessionStorage.getItem('just_registered') === 'true'
@@ -379,7 +374,7 @@ export default function AppShell({ user }) {
       autoTriggeredRef.current[activeSpace] = true
       setActiveTour(activeSpace)
     }
-  }, [activeSpace, profile])
+  }, [activeSpace, profile, accountReady, deletionOnly])
 
   const handleFinishTour = async () => {
     const field = 'hasCompletedBuhayTour'
@@ -422,68 +417,57 @@ export default function AppShell({ user }) {
 
 
 
-  function handleRealtimeError(key, error) {
-    console.error(`Buhay sync failed for ${key}`, error)
-    setSyncIssue({
-      title: 'Sync needs a refresh',
-      message: 'Some of your data could not update in real time. Check your connection, then refresh Buhay.',
-    })
+  async function handleLogout() {
+    if (logoutBusyRef.current || auth.currentUser?.uid !== user.uid) return
+    logoutBusyRef.current = true
+    setLogoutBusy(true)
+    try {
+      await withOfflineQueueLogout(user.uid, data.accounts, () => {
+        if (auth.currentUser?.uid !== user.uid) throw new Error('Account changed during logout.')
+        return signOut(auth)
+      })
+    } catch {
+      notifyApp({ title: 'Could not log out', message: 'Please try again.', tone: 'error' })
+    } finally {
+      logoutBusyRef.current = false
+      setLogoutBusy(false)
+    }
   }
 
   useEffect(() => {
-    if (!user) return
-    preferredSpaceAppliedRef.current = false
-    setProfile({})
-    setSyncIssue(null)
+    if (deletionOnly || !user?.uid) return undefined
     const uid = user.uid
-    const unsubs = [
-      listenCol(uid, 'income', rows => {
-        setData(d => ({ ...d, income: rows }))
-      }, error => handleRealtimeError('income', error)),
-      listenCol(uid, 'expenses', rows => {
-        setData(d => ({ ...d, expenses: rows }))
-      }, error => handleRealtimeError('expenses', error)),
-      listenCol(uid, 'bills', rows => {
-        setData(d => ({ ...d, bills: rows }))
-      }, error => handleRealtimeError('bills', error)),
-      listenCol(uid, 'goals', rows => {
-        setData(d => ({ ...d, goals: rows }))
-      }, error => handleRealtimeError('goals', error)),
-      listenCol(uid, 'debts', rows => {
-        setData(d => ({ ...d, debts: rows }))
-      }, error => handleRealtimeError('debts', error)),
-      listenCol(uid, 'accounts', rows => {
-        setData(d => ({ ...d, accounts: rows }))
-      }, error => handleRealtimeError('accounts', error)),
-      listenCol(uid, 'budgets', rows => {
-        setData(d => ({ ...d, budgets: rows }))
-      }, error => handleRealtimeError('budgets', error)),
-      listenCol(uid, 'transfers', rows => {
-        setData(d => ({ ...d, transfers: rows }))
-      }, error => handleRealtimeError('transfers', error)),
-      listenCol(uid, 'calendarEvents', rows => {
-        setData(d => ({ ...d, calendarEvents: rows }))
-      }, error => handleRealtimeError('calendarEvents', error)),
-      listenCol(uid, 'balanceOverrideLog', rows => {
-        setData(d => ({ ...d, balanceOverrideLog: rows }))
-      }, error => handleRealtimeError('balanceOverrideLog', error)),
-      listenCol(uid, 'portfolioHoldings', rows => {
-        setData(d => ({ ...d, portfolioHoldings: rows }))
-      }, error => handleRealtimeError('portfolioHoldings', error)),
-      listenProfile(uid, p => {
-        setProfile(p)
-      }, error => handleRealtimeError('profile', error)),
-    ]
-    return () => unsubs.forEach(u => u())
-  }, [user])
+    const guard = createUidGenerationGuard(() => auth.currentUser?.uid)
+    const isCurrent = guard.begin(uid)
+    preferredSpaceAppliedRef.current = false
+    setAccountState(createAccountHydration(uid))
+    setSyncIssue(null)
+    const receive = (key, value) => {
+      if (!isCurrent()) return
+      setAccountState(current => isCurrent() ? applyAccountSnapshot(current, uid, key, value) : current)
+    }
+    const fail = key => {
+      if (!isCurrent()) return
+      console.warn(`Buhay sync failed for ${key}.`)
+      setSyncIssue({ title: 'Sync needs a refresh', message: 'Some of your data could not update in real time. Check your connection, then refresh Buhay.' })
+    }
+    const unsubs = ACCOUNT_DATA_COLLECTIONS.map(key => listenCol(uid, key, rows => receive(key, rows), () => fail(key)))
+    unsubs.push(listenProfile(uid, value => receive('profile', value), () => fail('profile')))
+    return () => {
+      guard.close()
+      unsubs.forEach(unsub => unsub())
+    }
+  }, [user.uid, deletionOnly])
 
   useEffect(() => {
-    if (!user?.uid) return undefined
-    const syncOfflineQueue = () => processOfflineQueue(user.uid, data.accounts)
+    if (deletionOnly || !accountReady || !user?.uid) return undefined
+    const syncOfflineQueue = () => {
+      if (auth.currentUser?.uid === user.uid) return processOfflineQueue(user.uid, data.accounts)
+    }
     syncOfflineQueue()
     window.addEventListener('online', syncOfflineQueue)
     return () => window.removeEventListener('online', syncOfflineQueue)
-  }, [user?.uid, data.accounts])
+  }, [user?.uid, accountReady, deletionOnly, data.accounts])
 
   useEffect(() => {
     if (!profile?.currency) return
@@ -507,7 +491,7 @@ export default function AppShell({ user }) {
 
   useEffect(() => {
     function getPendingLinkedTransactions() {
-      if (!user?.uid || !data.accounts.length) return []
+      if (deletionOnly || !accountReady || !user?.uid || auth.currentUser?.uid !== user.uid || !data.accounts.length) return []
       return [
         ...data.income.map(tx => ({ ...tx, type: 'income' })),
         ...data.expenses.map(tx => ({ ...tx, type: 'expense' })),
@@ -570,7 +554,7 @@ export default function AppShell({ user }) {
       window.removeEventListener('online', handleOnline)
       document.removeEventListener('visibilitychange', handleVisibility)
     }
-  }, [user, data.accounts, data.expenses, data.income, data.transfers])
+  }, [user, accountReady, deletionOnly, data.accounts, data.expenses, data.income, data.transfers])
 
   const symbol = getCurrencySymbol(profile.currency || 'PHP')
   const [privacyMode, setPrivacyMode] = useState(() => {
@@ -1113,8 +1097,9 @@ export default function AppShell({ user }) {
 
   const pageProps = {
     user,
-    data,
-    profile,
+    data: deletionOnly ? createAccountHydration(user.uid).data : data,
+    profile: deletionOnly ? { deletionPending: true } : profile,
+    deletionRecovery,
     symbol,
     privacyMode,
     exchangeRates,
@@ -1141,8 +1126,16 @@ export default function AppShell({ user }) {
         ? 'Log income'
         : 'Track expense'
 
+  if ((!accountReady && !deletionOnly) || auth.currentUser?.uid !== user.uid) {
+    if (syncIssue && auth.currentUser?.uid === user.uid) {
+      return <div role="alert" style={{ padding: 24, textAlign: 'center' }}><h1>Could not load your account data</h1><p>Financial records and exports stay hidden until your account is ready.</p><button type="button" onClick={() => window.location.reload()}>Try again</button><button type="button" disabled={logoutBusy} onClick={handleLogout}>Log out</button></div>
+    }
+    return <PageLoader message="Loading your account data..." />
+  }
+
   return (
     <div className={`${styles.shell} ${neoEnabled ? 'neo' : ''} ${isCalendarPage ? styles.shellCalendar : ''} ${activeSpace === 'dashboard' ? styles.shellDashboard : ''} ${styles.shellBuhay}`}>
+      {!deletionOnly && <>
       <input ref={quickAddFocusProxyRef} type="text" inputMode="decimal" style={{ opacity: 0, position: 'absolute', top: -9999, pointerEvents: 'none' }} aria-hidden="true" tabIndex={-1} />
       <a href="#app-main" className="skipLink">Skip to main content</a>
       <aside className={styles.sidebar}>
@@ -1241,7 +1234,7 @@ export default function AppShell({ user }) {
               <span className={styles.icon} aria-hidden="true">{NAV_ICONS.settings}</span>
               Settings
             </button>
-            <button type="button" className={styles.btnLogout} onClick={() => signOut(auth)}>Log out</button>
+            <button type="button" className={styles.btnLogout} disabled={logoutBusy} onClick={handleLogout}>Log out</button>
           </div>
         </div>
       </aside>
@@ -1525,14 +1518,16 @@ export default function AppShell({ user }) {
       </nav>
 
       <ChangelogModal changelogData={changelogData} dismissChangelog={dismissChangelog} />
+      </>}
       <SettingsModal 
-        isSettingsOpen={isSettingsOpen} 
+        isSettingsOpen={isSettingsOpen || deletionOnly}
+        deletionRecovery={deletionRecovery}
         setIsSettingsOpen={setIsSettingsOpen} 
         activeSpaceConfig={activeSpaceConfig} 
         pageProps={pageProps} 
         NAV_ICONS={NAV_ICONS} 
       />
-      {activeTour && (
+      {!deletionOnly && activeTour && (
         <GuidedTour
           space={activeTour}
           activeTab={getActiveTourTab()}

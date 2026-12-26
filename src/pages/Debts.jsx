@@ -4,7 +4,7 @@ import ModalShell from '../components/ui/ModalShell'
 import { fsAdd, fsDel, fsUpdate, fsAddTransaction, fsDeleteAccountAndUnlinkTransactions, fsDeleteTransaction, fsDeleteTransfer, fsTransferAccounts, fsUpdateTransaction } from '../lib/firestore'
 import { isTransactionPaid } from '../lib/finance'
 import { getCreditCardCycleDetails } from '../lib/billingCycles'
-import { confirmApp, notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { adaptLegacyFinanceData } from '../lib/ledgerAdapter'
 import { getProjectedLedgerForMonth } from '../lib/projectedLedger'
 import { displayValue, fmt, maskMoney, playTick, today, getMonthKey, formatDisplayDate } from '../lib/utils'
@@ -46,6 +46,7 @@ const EMPTY_FORM = {
 }
 
 export default function Debts({ user, data, profile = {}, symbol, privacyMode = false, hideHeader = false, debtPaymentTarget = null }) {
+  const { confirmApp, notifyApp } = createAccountFeedback(user?.uid)
   const s = symbol || '₱'
   const debts = data.debts || []
 

@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fsAdd, fsUpdateTransaction } from '../lib/firestore'
-import { confirmApp, notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { RECUR_OPTIONS, fmt, playTick, formatDisplayDate, displayValue, maskMoney, today } from '../lib/utils'
 import styles from './Page.module.css'
 import sStyles from './Recurring.module.css'
 import ModalShell from '../components/ui/ModalShell'
-import { getBillOccurrencesForMonth, getVirtualBills, isBillPaidForPeriod } from '../lib/bills'
+import { getBillOccurrencesForMonth, getVirtualBills, isBillPaidForPeriod, isWeeklyBillFrequency, parseBillDueDay } from '../lib/bills'
 import { getRecurringOccurrenceKey } from '../lib/recurrence'
 import Bills from './Bills'
 
 const RECURRING_TABS = new Set(['expenses', 'bills', 'subscriptions', 'income'])
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 function getMonthlyEquivalent(amount, freq = 'monthly') {
   const numericAmount = Number(amount) || 0
@@ -32,6 +33,7 @@ function getMonthlyEquivalent(amount, freq = 'monthly') {
 }
 
 export default function Recurring({ user, data, symbol, privacyMode = false, billPaymentTarget, subTab = '' }) {
+  const { confirmApp, notifyApp } = createAccountFeedback(user?.uid)
   const s = symbol || '₱'
   const money = value => displayValue(privacyMode, fmt(value, s), maskMoney(s))
   const todayKey = today()
@@ -254,13 +256,20 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
       return
     }
 
+    const due = addForm.kind === 'bill' ? parseBillDueDay(addForm.due, addForm.freq) : null
+    if (addForm.kind === 'bill' && due === null) {
+      const weekly = isWeeklyBillFrequency(addForm.freq)
+      notifyApp({ title: weekly ? 'Choose a weekday' : 'Check due day', message: weekly ? 'Select the weekday this bill is due, from Sunday to Saturday.' : 'Enter a whole day from 1 to 31.', tone: 'warning' })
+      return
+    }
+
     setSavingAdd(true)
     try {
       if (addForm.kind === 'bill') {
         const payload = {
           name: addForm.name.trim(),
           amount: numericAmount,
-          due: Number(addForm.due) || 1,
+          due,
           freq: addForm.freq,
           cat: 'Bills',
           subcat: 'Utilities',
@@ -601,7 +610,15 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
                     id="recurring-freq"
                     className={sStyles.fieldInput}
                     value={addForm.freq}
-                    onChange={e => setAddForm(f => ({ ...f, freq: e.target.value }))}
+                    onChange={e => {
+                      const freq = e.target.value
+                      setAddForm(f => ({
+                        ...f, freq,
+                        due: f.kind === 'bill' && isWeeklyBillFrequency(freq) !== isWeeklyBillFrequency(f.freq)
+                          ? String(isWeeklyBillFrequency(freq) ? new Date().getDay() : new Date().getDate())
+                          : f.due,
+                      }))
+                    }}
                   >
                     {RECUR_OPTIONS.filter(o => o.value).map(opt => (
                       <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -611,17 +628,24 @@ export default function Recurring({ user, data, symbol, privacyMode = false, bil
 
                 {addForm.kind === 'bill' && (
                   <div className={sStyles.field}>
-                    <label className={sStyles.fieldLabel} htmlFor="recurring-due">Due Day (1-31)</label>
-                    <input
-                      id="recurring-due"
-                      className={sStyles.fieldInput}
-                      type="number"
-                      min="1"
-                      max="31"
-                      value={addForm.due}
-                      onChange={e => setAddForm(f => ({ ...f, due: e.target.value }))}
-                      required
-                    />
+                    <label className={sStyles.fieldLabel} htmlFor="recurring-due">{isWeeklyBillFrequency(addForm.freq) ? 'Due weekday' : 'Due day (1–31)'}</label>
+                    {isWeeklyBillFrequency(addForm.freq) ? (
+                      <select id="recurring-due" className={sStyles.fieldInput} value={addForm.due} onChange={e => setAddForm(f => ({ ...f, due: e.target.value }))} required>
+                        {WEEKDAYS.map((day, index) => <option key={day} value={String(index)}>{day}</option>)}
+                      </select>
+                    ) : (
+                      <input
+                        id="recurring-due"
+                        className={sStyles.fieldInput}
+                        type="number"
+                        min="1"
+                        max="31"
+                        step="1"
+                        value={addForm.due}
+                        onChange={e => setAddForm(f => ({ ...f, due: e.target.value }))}
+                        required
+                      />
+                    )}
                   </div>
                 )}
               </div>

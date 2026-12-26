@@ -6,6 +6,7 @@ import styles from './Page.module.css'
 import tStyles from '../components/SharedTabs.module.css'
 import { fmt } from '../lib/utils'
 import { getBuhayTotalAssets, getBuhayTotalDebts } from '../lib/finance'
+import { getAccountCryptoPreferences } from '../lib/crypto'
 
 export default function AccountsAndDebts({ user, data, profile = {}, symbol, privacyMode = false, onTogglePrivacy = () => {}, subTab = 'accounts' }) {
   const [activeTab, setActiveTab] = useState(subTab)
@@ -23,31 +24,10 @@ export default function AccountsAndDebts({ user, data, profile = {}, symbol, pri
   const holdings = Array.isArray(data?.portfolioHoldings) ? data.portfolioHoldings : []
   const goals = Array.isArray(data?.goals) ? data.goals : []
 
-  const [cryptoPriceMap, setCryptoPriceMap] = useState(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = localStorage.getItem('buhay_crypto_prices_v7') || localStorage.getItem('buhay_crypto_prices_v6')
-        if (raw) return JSON.parse(raw)?.data || {}
-      } catch {}
-    }
-    return {}
-  })
-
-  // Keep cryptoPriceMap in sync with localStorage updates
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = localStorage.getItem('buhay_crypto_prices_v7') || localStorage.getItem('buhay_crypto_prices_v6')
-        if (raw) {
-          const parsed = JSON.parse(raw)?.data
-          if (parsed) setCryptoPriceMap(parsed)
-        }
-      } catch {}
-    }
-  }, [holdings])
+  const { prices: cryptoPriceMap, forexRate } = getAccountCryptoPreferences(profile)
 
   const cashAssets = getBuhayTotalAssets(accounts, [], null, goals)
-  const cryptoAssets = getBuhayTotalAssets([], holdings, profile?.cryptoPrices || cryptoPriceMap, [], profile?.cryptoForexRate)
+  const cryptoAssets = getBuhayTotalAssets([], holdings, cryptoPriceMap, [], forexRate)
   const totalAssets = cashAssets + cryptoAssets
   const totalDebts = getBuhayTotalDebts(accounts, debts)
   const netWorth = totalAssets - totalDebts

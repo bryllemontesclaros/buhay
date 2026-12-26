@@ -218,21 +218,11 @@ export function getBuhayTotalAssets(accounts = [], holdings = [], livePrices = n
   )
 
   const safeHoldings = Array.isArray(holdings) ? holdings.filter(Boolean) : []
-  let prices = livePrices
-  let forexRate = Number(forexRateOverride) > 0 ? Number(forexRateOverride) : DEFAULT_FOREX_RATE
-  if (!prices && typeof window !== 'undefined') {
-    try {
-      const raw = localStorage.getItem('buhay_crypto_prices_v7')
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        prices = parsed?.data || null
-        if (parsed?.forexRate) forexRate = parseFloat(parsed.forexRate) || DEFAULT_FOREX_RATE
-      }
-    } catch {
-      // ignore
-    }
-  }
-  prices = prices || {}
+  // Quotes must be supplied by the current account's profile. Never consult
+  // origin-wide browser storage, which can outlive that account's session.
+  const prices = livePrices && typeof livePrices === 'object' && !Array.isArray(livePrices) ? livePrices : {}
+  const suppliedForexRate = Number(forexRateOverride)
+  const forexRate = Number.isFinite(suppliedForexRate) && suppliedForexRate > 0 ? suppliedForexRate : DEFAULT_FOREX_RATE
 
   const holdingsSum = safeHoldings.reduce((sum, h) => {
     const qty = parseFloat(h?.quantity ?? h?.shares ?? 0) || 0
@@ -260,8 +250,8 @@ export function getBuhayTotalAssets(accounts = [], holdings = [], livePrices = n
   return accountsSum + holdingsSum + pocketsSum
 }
 
-export function getBuhayNetWorth(accounts = [], debts = [], savings = [], holdings = [], targetDate = null) {
-  return getBuhayTotalAssets(accounts, holdings, null, savings) - getBuhayTotalDebts(accounts, debts, targetDate)
+export function getBuhayNetWorth(accounts = [], debts = [], savings = [], holdings = [], targetDate = null, livePrices = null, forexRateOverride = null) {
+  return getBuhayTotalAssets(accounts, holdings, livePrices, savings, forexRateOverride) - getBuhayTotalDebts(accounts, debts, targetDate)
 }
 
 export function getCurrentBalance(accounts = [], debts = []) {

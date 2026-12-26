@@ -7,7 +7,7 @@ export default function SettingsDataSection({ ctx }) {
     showStatementModal, setShowStatementModal,
     exportDone, exportCSV, jsonExportDone, exportJSON,
     restoreInputRef, handleRestoreFile, restoreMsg, restorePreview,
-    restoreMode, setRestoreMode, restoreExportedAt, restoreLoading, handleRestoreBackup,
+    restoreMode, setRestoreMode, restoreExportedAt, restoreLoading, handleRestoreBackup, backupBusy,
     money, data, totalTx, savingsTotal, s,
     BACKUP_COLLECTIONS,
   } = ctx
@@ -30,10 +30,10 @@ export default function SettingsDataSection({ ctx }) {
         <button type="button" className={settStyles.btnReportPrimary} onClick={() => setShowStatementModal(true)}>
           📄 View Financial Statement (Print / PDF)
         </button>
-        <button type="button" className={settStyles.btnExport} onClick={exportCSV}>
+        <button type="button" className={settStyles.btnExport} onClick={exportCSV} disabled={backupBusy}>
           {exportDone ? '✓ CSV Downloaded' : '📊 Download Structured CSV'}
         </button>
-        <button type="button" className={settStyles.btnExport} onClick={exportJSON}>
+        <button type="button" className={settStyles.btnExport} onClick={exportJSON} disabled={backupBusy}>
           {jsonExportDone ? '✓ JSON Saved' : '💾 Export JSON Backup'}
         </button>
       </div>
@@ -55,6 +55,7 @@ export default function SettingsDataSection({ ctx }) {
           type="file"
           accept="application/json,.json"
           onChange={handleRestoreFile}
+          disabled={backupBusy}
           style={{ display: 'none' }}
         />
 
@@ -63,7 +64,7 @@ export default function SettingsDataSection({ ctx }) {
             <div className={settStyles.preferenceTitle}>Backup file</div>
             <div className={settStyles.preferenceMeta}>Use a JSON backup exported from Buhay.</div>
           </div>
-          <button className={settStyles.btnExport} onClick={() => restoreInputRef.current?.click()}>
+          <button className={settStyles.btnExport} onClick={() => restoreInputRef.current?.click()} disabled={backupBusy}>
             Upload JSON backup
           </button>
         </div>
@@ -82,14 +83,16 @@ export default function SettingsDataSection({ ctx }) {
               <button
                 type="button"
                 className={`${settStyles.modeButton} ${restoreMode === 'merge' ? settStyles.modeButtonActive : ''}`}
-                onClick={() => ctx.setRestoreMode('merge')}
+                onClick={() => setRestoreMode('merge')}
+                disabled={backupBusy}
               >
                 Merge with current data
               </button>
               <button
                 type="button"
                 className={`${settStyles.modeButton} ${restoreMode === 'replace' ? settStyles.modeButtonActive : ''}`}
-                onClick={() => ctx.setRestoreMode('replace')}
+                onClick={() => setRestoreMode('replace')}
+                disabled={backupBusy}
               >
                 Replace current data
               </button>
@@ -108,7 +111,7 @@ export default function SettingsDataSection({ ctx }) {
               <button
                 className={`${styles.btnAdd} ${settStyles.inlinePrimary}`}
                 onClick={handleRestoreBackup}
-                disabled={restoreLoading}
+                disabled={backupBusy || restoreLoading}
               >
                 {restoreLoading ? 'Restoring...' : restoreMode === 'replace' ? 'Restore and replace' : 'Restore and merge'}
               </button>

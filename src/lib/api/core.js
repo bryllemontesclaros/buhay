@@ -1,9 +1,11 @@
-import { db, storage } from '../firebase'
+import { auth, db, storage } from '../firebase'
 import {
   collection, addDoc, deleteDoc, updateDoc, setDoc, deleteField,
   doc, query, orderBy, onSnapshot, getDoc, getDocs, writeBatch, increment
 } from 'firebase/firestore'
-import { deleteObject, ref as storageRef, uploadBytes } from 'firebase/storage'
+import { deleteObject, list, ref as storageRef, uploadBytes } from 'firebase/storage'
+import { isOwnedReceiptPath } from '../receiptPaths'
+import { purgeOwnerReceiptObjects } from '../receiptCleanup'
 import { getAccountBalanceDelta, shouldAffectCurrentAccountBalance } from '../finance'
 import { getBillPeriodInfo } from '../bills'
 import { normalizeDate, today } from '../utils'
@@ -111,13 +113,38 @@ export function getTransferInDelta(account = {}, amount = 0) {
   return normalizedAmount
 }
 
-export async function deleteReceiptAsset(path) {
-  if (!path) return
+function requireReceiptOwner(uid) {
+  if (!uid || auth.currentUser?.uid !== uid) throw new Error('Receipt cleanup requires the same signed-in account.')
+}
+
+export async function deleteReceiptAsset(uid, path) {
+  requireReceiptOwner(uid)
+  if (!isOwnedReceiptPath(path, uid)) throw new Error('Receipt path is not owned by this account.')
   try {
     await deleteObject(storageRef(storage, path))
-  } catch {
-    // Ignore missing or already-deleted assets so the Firestore delete can still finish.
+  } catch (error) {
+    // An already-removed file is harmless. Permissions, network and other
+    // failures must stop cleanup rather than claiming data was removed.
+    if (error?.code !== 'storage/object-not-found') throw error
   }
+}
+
+export async function purgeOwnerReceiptStorage(uid) {
+  return purgeOwnerReceiptObjects(uid, {
+    assertOwner: () => requireReceiptOwner(uid),
+    async listPage(prefix, pageToken) {
+      const page = await list(storageRef(storage, prefix), {
+        maxResults: 1000,
+        ...(pageToken ? { pageToken } : {}),
+      })
+      return {
+        items: page.items.map(item => item.fullPath),
+        prefixes: page.prefixes.map(folder => folder.fullPath),
+        nextPageToken: page.nextPageToken,
+      }
+    },
+    removeObject: path => deleteReceiptAsset(uid, path),
+  })
 }
 
 export function getReceiptExtension(fileName = '', fallback = 'jpg') {

@@ -10,9 +10,9 @@ import {
 } from '../lib/firestore'
 import { getAccountSignedBalance, shouldAffectCurrentAccountBalance } from '../lib/finance'
 import { getBuhayTotalBalanceNow } from '../lib/balanceSystem'
-import { confirmApp, notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { displayValue, fmt, maskMoney, normalizeDate, today, validateAmount } from '../lib/utils'
-import { getCachedPrices } from '../lib/crypto'
+import { getAccountCryptoPreferences } from '../lib/crypto'
 import styles from './Page.module.css'
 import accStyles from './Accounts.module.css'
 import SwipeableCard from '../components/SwipeableCard'
@@ -25,14 +25,12 @@ import { ACCOUNT_TYPES, TYPE_COLORS, COLORS } from '../lib/accountConstants'
 const EMPTY_FORM = { name: '', type: 'Bank', balance: '', creditLimit: '', color: '#3b82f6', notes: '' }
 
 export default function Accounts({ user, data, profile = {}, symbol, privacyMode = false, onTogglePrivacy = () => {}, hideHeader = false }) {
+  const { confirmApp, notifyApp } = createAccountFeedback(user?.uid)
   const s = symbol || '₱'
   const accounts = (data.accounts || []).filter(a => a.type !== 'Credit Card')
   const allAccounts = data.accounts || []
   const holdings = useMemo(() => Array.isArray(data?.portfolioHoldings) ? data.portfolioHoldings.filter(Boolean) : [], [data?.portfolioHoldings])
-  const cryptoPriceMap = useMemo(() => {
-    const cached = getCachedPrices()
-    return cached?.data || {}
-  }, [holdings])
+  const { prices: cryptoPriceMap } = getAccountCryptoPreferences(profile)
   
   const [syncingDueEntries, setSyncingDueEntries] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)

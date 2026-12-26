@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import ModalShell from '../components/ui/ModalShell'
 import { fsAdd, fsDel, fsUpdate, fsTransferAccounts, fsSetProfile } from '../lib/firestore'
 import { fsTransferFiatToCrypto, fsTransferCryptoToFiat } from '../lib/api/cryptoTransfers'
-import { confirmApp, notifyApp } from '../lib/appFeedback'
+import { createAccountFeedback } from '../lib/appFeedback'
 import { fmt, maskMoney, playTick, today } from '../lib/utils'
 import {
   calculatePortfolioMetrics,
@@ -10,11 +10,10 @@ import {
   CRYPTO_WALLETS,
   DEFAULT_FOREX_RATE,
   formatCryptoValue,
-  getCachedPrices,
+  getAccountCryptoPreferences,
   getHoldingQuote,
   POPULAR_CRYPTO_COINS,
   searchCryptoCoins,
-  setCachedPrices,
 } from '../lib/crypto'
 import styles from './CryptoPortfolio.module.css'
 import SwipeableCard from '../components/SwipeableCard'
@@ -41,6 +40,7 @@ export default function CryptoPortfolio({
   onPricesUpdated = null,
   hideHeader = false,
 }) {
+  const { confirmApp, notifyApp } = createAccountFeedback(user?.uid)
   const holdings = useMemo(() => {
     return Array.isArray(data?.portfolioHoldings) ? data.portfolioHoldings.filter(Boolean) : []
   }, [data?.portfolioHoldings])
@@ -57,33 +57,9 @@ export default function CryptoPortfolio({
     return profile?.currency === 'USD' ? 'USD' : 'PHP'
   })
 
-  const [userPrices, setUserPrices] = useState(() => {
-    if (profile?.cryptoPrices && typeof profile.cryptoPrices === 'object' && Object.keys(profile.cryptoPrices).length > 0) {
-      return profile.cryptoPrices
-    }
-    const cached = getCachedPrices()
-    return cached?.data || {}
-  })
-  const [forexRate, setForexRate] = useState(() => {
-    const cachedRate = Number(getCachedPrices()?.forexRate)
-    return Number(profile?.cryptoForexRate) > 0
-      ? Number(profile.cryptoForexRate)
-      : (cachedRate > 0 ? cachedRate : DEFAULT_FOREX_RATE)
-  })
-
-  // Sync if profile.cryptoPrices updates from Firestore
-  useEffect(() => {
-    if (profile?.cryptoPrices && typeof profile.cryptoPrices === 'object' && Object.keys(profile.cryptoPrices).length > 0) {
-      setUserPrices(prev => ({
-        ...profile.cryptoPrices,
-        ...prev,
-      }))
-    }
-  }, [profile?.cryptoPrices])
-
-  useEffect(() => {
-    if (Number(profile?.cryptoForexRate) > 0) setForexRate(Number(profile.cryptoForexRate))
-  }, [profile?.cryptoForexRate])
+  // The shell has hydrated this authenticated user's profile. Cloud values
+  // are authoritative; no previous browser session's quotes are merged into it.
+  const { prices: userPrices, forexRate } = useMemo(() => getAccountCryptoPreferences(profile), [profile?.cryptoPrices, profile?.cryptoForexRate])
 
   const [filterTab, setFilterTab] = useState('active') // 'active' | 'all'
 
@@ -242,6 +218,7 @@ export default function CryptoPortfolio({
 
   // Quick Price Update Modal State
   const [showPriceModal, setShowPriceModal] = useState(false)
+  const [priceSaving, setPriceSaving] = useState(false)
   const [priceForm, setPriceForm] = useState({})
   const [forexRateForm, setForexRateForm] = useState(String(forexRate))
 
@@ -290,7 +267,7 @@ export default function CryptoPortfolio({
   }
 
   function closePriceModal() {
-    setShowPriceModal(false)
+    if (!priceSaving) setShowPriceModal(false)
   }
 
   function handlePriceInputChange(coinKey, val) {
@@ -304,15 +281,17 @@ export default function CryptoPortfolio({
     setForexRateForm(value)
   }
 
-  function saveQuickPrices() {
+  async function saveQuickPrices() {
+    if (priceSaving || !user?.uid) return
     playTick()
-    const updated = { ...userPrices }
+    const updated = {}
     const isUsd = vsCurrency === 'USD'
-    const nextForexRate = Number(forexRateForm) > 0 ? Number(forexRateForm) : forexRate
+    const requestedRate = Number(forexRateForm)
+    const nextForexRate = Number.isFinite(requestedRate) && requestedRate > 0 ? requestedRate : forexRate
 
     Object.entries(priceForm).forEach(([coinKey, priceVal]) => {
-      const p = parseFloat(priceVal) || 0
-      if (p > 0) {
+      const p = parseFloat(priceVal)
+      if (Number.isFinite(p) && p > 0) {
         const quoteObj = {
           usd: isUsd ? p : p / nextForexRate,
           php: isUsd ? p * nextForexRate : p,
@@ -325,14 +304,21 @@ export default function CryptoPortfolio({
       }
     })
 
-    setUserPrices(updated)
-    setForexRate(nextForexRate)
-    setCachedPrices(updated, nextForexRate)
-    if (user?.uid) {
-      fsSetProfile(user.uid, { cryptoPrices: updated, cryptoForexRate: nextForexRate }).catch(e => console.warn('[crypto] Cloud sync error:', e))
+    setPriceSaving(true)
+    try {
+      // Merge only submitted price fields. An FX-only save must not replace
+      // or erase valid existing quote data owned by this user.
+      await fsSetProfile(user.uid, {
+        ...(Object.keys(updated).length ? { cryptoPrices: updated } : {}),
+        cryptoForexRate: nextForexRate,
+      })
+      setShowPriceModal(false)
+      notifyApp({ title: 'Prices updated', message: 'Portfolio recalculated with your manual prices.', tone: 'positive' })
+    } catch {
+      notifyApp({ title: 'Prices not saved', message: 'Could not sync prices to your account. Please try again.', tone: 'error' })
+    } finally {
+      setPriceSaving(false)
     }
-    setShowPriceModal(false)
-    notifyApp({ title: 'Prices updated', message: 'Portfolio recalculated with your manual prices.', tone: 'positive' })
   }
 
   // Preview total value inside quick price modal
@@ -510,16 +496,13 @@ export default function CryptoPortfolio({
         const coinId = payload.coinId.toLowerCase()
         const symbol = payload.symbol.toUpperCase()
         const symLower = symbol.toLowerCase()
-        const updated = {
-          ...userPrices,
-          [coinId]: quoteObj,
-          [symbol]: quoteObj,
-          [symLower]: quoteObj,
-        }
-        setUserPrices(updated)
-        setCachedPrices(updated, forexRate)
-        if (user?.uid) {
-          fsSetProfile(user.uid, { cryptoPrices: updated, cryptoForexRate: forexRate }).catch(e => console.warn('[crypto] Cloud sync error:', e))
+        const updated = { [coinId]: quoteObj, [symbol]: quoteObj, [symLower]: quoteObj }
+        try {
+          await fsSetProfile(user.uid, { cryptoPrices: updated })
+        } catch {
+          // The holding is already saved. Do not imply the full write failed
+          // and invite a duplicate holding; its own current price is retained.
+          notifyApp({ title: 'Holding saved; prices not updated', message: 'The holding is saved, but the shared price could not sync. Update prices again when connected.', tone: 'warning' })
         }
       }
 
@@ -922,6 +905,8 @@ export default function CryptoPortfolio({
       <ModalShell
         isOpen={showPriceModal}
         onClose={closePriceModal}
+        closeOnEscape={!priceSaving}
+        closeOnBackdrop={!priceSaving}
         title={`Update Manual Prices (${vsCurrency})`}
         overlayClassName={styles.modalOverlay}
         className={styles.modalContent}
@@ -1004,8 +989,8 @@ export default function CryptoPortfolio({
                 <strong>{formatCryptoValue(modalManualTotal, s, 2)}</strong>
               </div>
               <div className={styles.modalActions}>
-                <button type="button" className={styles.btnSecondary} onClick={closePriceModal}>Cancel</button>
-                <button type="button" className={styles.btnPrimary} onClick={saveQuickPrices}>Save Prices</button>
+                <button type="button" className={styles.btnSecondary} disabled={priceSaving} onClick={closePriceModal}>Cancel</button>
+                <button type="button" className={styles.btnPrimary} disabled={priceSaving} onClick={saveQuickPrices}>{priceSaving ? 'Saving...' : 'Save Prices'}</button>
               </div>
             </div>
         </>)}

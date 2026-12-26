@@ -2,11 +2,14 @@ import styles from '../../pages/AppShell.module.css'
 import Settings from '../../pages/Settings'
 import ModalShell from '../ui/ModalShell'
 
-export function SettingsModal({ isSettingsOpen, setIsSettingsOpen, activeSpaceConfig, pageProps, NAV_ICONS }) {
+export function SettingsModal({ isSettingsOpen, setIsSettingsOpen, activeSpaceConfig, pageProps, NAV_ICONS, deletionRecovery = 'idle' }) {
+  const deletionOnly = deletionRecovery !== 'idle'
   return (
     <ModalShell
       isOpen={isSettingsOpen}
-      onClose={() => setIsSettingsOpen(false)}
+      onClose={() => { if (!deletionOnly) setIsSettingsOpen(false) }}
+      closeOnEscape={!deletionOnly}
+      closeOnBackdrop={!deletionOnly}
       title="Settings"
       overlayClassName={styles.settingsModalOverlay}
       className={styles.settingsModalContent}
@@ -26,7 +29,8 @@ export function SettingsModal({ isSettingsOpen, setIsSettingsOpen, activeSpaceCo
             <button
               type="button"
               className={styles.settingsModalCloseBtn}
-              onClick={() => setIsSettingsOpen(false)}
+              onClick={() => { if (!deletionOnly) setIsSettingsOpen(false) }}
+              disabled={deletionOnly}
               aria-label="Close Settings"
             >
               ✕
