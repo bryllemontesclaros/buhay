@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createOfflineTransactionId } from '../lib/offlineQueue'
+import { getComposerSubmitId, tryBeginTransactionSubmit, endTransactionSubmit } from '../lib/transactionComposerState'
 import ModalShell from '../components/ui/ModalShell'
-import { fsAdd, fsDel, fsUpdate, fsAddTransaction, fsDeleteAccountAndUnlinkTransactions, fsDeleteTransaction, fsDeleteTransfer, fsTransferAccounts, fsUpdateTransaction } from '../lib/firestore'
+import { fsAdd, fsDel, fsUpdate, fsAddTransaction, fsDeleteAccountAndUnlinkTransactions, fsDeleteTransaction, fsDeleteTransfer, fsTransferAccounts, fsUpdateTransaction, fsRecordLedgerDebtPayment } from '../lib/firestore'
 import { isTransactionPaid } from '../lib/finance'
 import { getCreditCardCycleDetails } from '../lib/billingCycles'
 import { createAccountFeedback } from '../lib/appFeedback'
@@ -53,6 +54,9 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
   const [form, setForm] = useState(EMPTY_FORM)
   const [payments, setPayments] = useState({})
   const [paymentSources, setPaymentSources] = useState({})
+  const [paymentBusy, setPaymentBusy] = useState(false)
+  const paymentLock = useRef(false)
+  const paymentAttempt = useRef(null)
   const [openPaymentTray, setOpenPaymentTray] = useState({})
   const [isEditing, setIsEditing] = useState(false)
   const [editDebt, setEditDebt] = useState(null)
@@ -543,41 +547,22 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
       return
     }
 
+    if (!tryBeginTransactionSubmit(paymentLock)) return
+    setPaymentBusy(true)
     try {
       if (debt.accountId) {
         if (!fromAccountId) {
           notifyApp({ title: 'Select account', message: 'Please select a cash/bank account to pay from.', tone: 'warning' })
           return
         }
-        await fsTransferAccounts(user.uid, {
-          desc: `Debt Payment: ${debt.name}`,
-          amount: value,
-          date: today(),
-          fromAccountId: fromAccountId,
-          toAccountId: debt.accountId,
-          source: 'debt-payment'
-        }, data.accounts || [])
-        if (!debt.isSynthesized) {
-          const newBalance = Math.max(0, prevBalance - value)
-          await fsUpdate(user.uid, 'debts', debt._id, { 
-            balance: newBalance,
-            [`paidPeriods.${periodKey}`]: paymentRecord 
-          })
-        } else {
-          // Synthesized debts have no Firestore debt doc — save paidPeriods
-          // on the linked account so the cycle can detect the paid state.
-          await fsUpdate(user.uid, 'accounts', debt.accountId, {
-            [`paidPeriods.${periodKey}`]: paymentRecord
-          })
-        }
+        const payload = { desc: `Debt Payment: ${debt.name}`, amount: value, date: today(), fromAccountId, toAccountId: debt.accountId, source: 'debt-payment', debtPayment: { debtId: debt.isSynthesized ? '' : debt._id, periodKey } }
+        await fsTransferAccounts(user.uid, { ...payload, operationId: getComposerSubmitId(paymentAttempt, [user.uid, 'debt-payment'], payload, createOfflineTransactionId) }, data.accounts || [])
       } else {
-        const newBalance = Math.max(0, prevBalance - value)
-        await fsUpdate(user.uid, 'debts', debt._id, { 
-          balance: newBalance,
-          [`paidPeriods.${periodKey}`]: paymentRecord
-        })
+        const payload = { ...paymentRecord, periodKey, expectedBalance: prevBalance }
+        await fsRecordLedgerDebtPayment(user.uid, debt._id, { ...payload, operationId: getComposerSubmitId(paymentAttempt, [user.uid, debt._id, 'ledger-debt-payment'], payload, createOfflineTransactionId) })
       }
 
+      paymentAttempt.current = null
       const newBalance = Math.max(0, prevBalance - value)
       let milestoneReached = null
 
@@ -606,9 +591,9 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
         message: `Paid ${fmt(value, s)} toward ${debt.name}.`,
         tone: 'success',
       })
-    } catch {
-      notifyApp({ title: 'Payment failed', message: 'Could not record transfer. Try again.', tone: 'error' })
-    }
+    } catch (error) {
+      notifyApp({ title: 'Payment failed', message: error.message || 'Could not record transfer. Try again.', tone: 'error' })
+    } finally { endTransactionSubmit(paymentLock); setPaymentBusy(false) }
   }
 
   const activeDebtsCount = mappedDebts.filter(d => (d.balance || 0) > 0).length
@@ -852,9 +837,10 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
                   <button
                     type="button"
                     className={dStyles.btnPaySubmit}
+                    disabled={paymentBusy}
                     onClick={() => { playTick(); handlePayment(debt); }}
                   >
-                    Pay
+                    {paymentBusy ? "Recording…" : "Record payment"}
                   </button>
                 </div>
               </div>
@@ -1029,7 +1015,7 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
                                 notifyApp({ title: 'Deleted', message: 'History entry removed.', tone: 'success' })
                               } catch (err) {
                                 console.error(err)
-                                notifyApp({ title: 'Delete failed', message: 'Could not delete this entry.', tone: 'danger' })
+                                notifyApp({ title: 'Delete failed', message: err.message || 'Could not delete this entry.', tone: 'danger' })
                               }
                             }}
                             aria-label={`Delete ${tx.desc || tx.cat || 'entry'}`}
@@ -1360,9 +1346,8 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
         </>)}
       </ModalShell>
 
-      {activeMilestone && typeof document !== 'undefined' && createPortal(
-        <div className={dStyles.celebrationOverlay} onClick={() => setActiveMilestone(null)}>
-          <div className={dStyles.celebrationModal}>
+      {activeMilestone && (
+        <ModalShell onClose={() => setActiveMilestone(null)} ariaLabel="Milestone reached" overlayClassName={dStyles.celebrationOverlay} className={dStyles.celebrationModal}>
             <div className={dStyles.confettiWrapper}>
               {Array.from({ length: 30 }).map((_, idx) => (
                 <div key={idx} className={dStyles.confettiPiece} style={{
@@ -1377,9 +1362,7 @@ export default function Debts({ user, data, profile = {}, symbol, privacyMode = 
             <div className={dStyles.milestoneLabel}>{activeMilestone.label}</div>
             <p>You have made major progress paying off <strong>{activeMilestone.debtName}</strong>. Keep going!</p>
             <button className={dStyles.primaryButton} onClick={() => setActiveMilestone(null)}>Awesome</button>
-          </div>
-        </div>,
-        document.body
+        </ModalShell>
       )}
     </>
   )

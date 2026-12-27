@@ -1,0 +1,4 @@
+.notice { margin:6px clamp(12px,2vw,22px); padding:10px 12px; display:flex; align-items:center; gap:12px; justify-content:space-between; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:12px; line-height:1.4; }
+.notice strong { font-size:13px; }
+.notice p { color:var(--text2); font-size:12px; margin:3px 0 0; }
+.notice button { flex:none; min-height:44px; max-width:45%; padding:8px 12px; background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:8px; }

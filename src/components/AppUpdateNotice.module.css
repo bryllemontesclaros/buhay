@@ -1,0 +1,4 @@
+.notice { position: fixed; z-index: 50; top: max(12px, env(safe-area-inset-top)); right: 12px; width: min(390px, calc(100% - 24px)); display:flex; align-items:center; gap:12px; box-sizing:border-box; padding:14px; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:14px; box-shadow:0 6px 30px #0003; }
+.notice strong { font-size:14px; }
+.notice p { font-size:13px; line-height:1.45; margin:4px 0 0; }
+.notice button { flex:none; min-height:44px; min-width:44px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:0 10px; color:var(--text); }

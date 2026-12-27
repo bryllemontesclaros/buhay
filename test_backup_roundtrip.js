@@ -210,3 +210,9 @@ assert.throws(() => parse({ version: 4, data: { accounts: [{ _id: 'a\u0001b', ba
 assert.throws(() => parse({ version: 4, data: { balanceOverrideLog: [{ _id: 'bad', accountId: 'card1', previousBalance: 0, nextBalance: -1, difference: 'bad', date: '2026-12-01' }] } }))
 assert.deepEqual(parse({ version: 4, data: { receipts: [{ _id:'r', imagePath: 'gs://bucket/users/fixture/receipts/r', cleanedImagePath:'users/fixture/receipts/../other', downloadUrl:'https://example.invalid/download' }] } }).normalized.receipts, [{ _id:'r' }])
 console.log('Backup v1–v4 round-trip, semantic validation, and safe restore planning checks passed')
+
+// Multiple linked debt payments in a period retain precise reversal linkage.
+const debtMarker = { date:'2026-12-01', amount:30, transferId:'pay2', linkedPayments:[{date:'2026-12-01',amount:20,transferId:'pay1'},{date:'2026-12-01',amount:30,transferId:'pay2'}], legacyMarker:true }
+const debtFixture = { _id:'debt', balance:50, paidPeriods:{'2026-12':debtMarker} }
+assert.deepEqual(parse(buildBackupPayload({debts:[debtFixture]}, {})).normalized.debts,[debtFixture])
+assert.throws(() => parse({version:4,data:{debts:[{...debtFixture,paidPeriods:{'2026-12':{...debtMarker,linkedPayments:[...debtMarker.linkedPayments,debtMarker.linkedPayments[1]]}}}]}}), /linkedPayments/)

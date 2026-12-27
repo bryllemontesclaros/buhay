@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createOfflineTransactionId } from '../lib/offlineQueue'
+import { getComposerSubmitId, tryBeginTransactionSubmit, endTransactionSubmit } from '../lib/transactionComposerState'
 import {
   fsAdd,
   fsDeleteAccountAndUnlinkTransactions,
@@ -46,6 +48,8 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
   // 1-Click Inter-Account Transfer State
   const [showTransferModal, setShowTransferModal] = useState(false)
   const [transferSaving, setTransferSaving] = useState(false)
+  const transferLock = useRef(false)
+  const transferAttempt = useRef(null)
   const [transferForm, setTransferForm] = useState({
     fromAccountId: '',
     toAccountId: '',
@@ -222,6 +226,7 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
       return
     }
 
+    if (!tryBeginTransactionSubmit(transferLock)) return
     setTransferSaving(true)
     try {
       if (isToCrypto) {
@@ -310,7 +315,7 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
           setTransferSaving(false)
           return
         }
-        await fsTransferAccounts(user.uid, transferForm, allAccounts)
+        await fsTransferAccounts(user.uid, { ...transferForm, operationId: getComposerSubmitId(transferAttempt, [user.uid, "account-transfer"], transferForm, createOfflineTransactionId) }, allAccounts)
         const fromAcc = accounts.find(a => a._id === fromId)
         const toAcc = accounts.find(a => a._id === toId)
         notifyApp({
@@ -319,11 +324,13 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
           tone: 'success',
         })
       }
+      transferAttempt.current = null
       closeQuickTransfer()
     } catch (err) {
       console.error('[Accounts] Transfer error:', err)
       notifyApp({ title: 'Transfer failed', message: err.message || 'Could not process transfer.', tone: 'error' })
     } finally {
+      endTransactionSubmit(transferLock)
       setTransferSaving(false)
     }
   }
@@ -481,8 +488,9 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
           <div className={accStyles.commandBarBalance}>{money(liquidTotal)}</div>
         </div>
 
-        {allocationSegments.length > 0 && (
-          <div className={accStyles.commandBarAllocation}>
+        {!privacyMode && allocationSegments.length > 0 && (
+          <div className={accStyles.commandBarAllocation} aria-label="Asset allocation excluding debt">
+            <span className={accStyles.allocationTitle}>Asset allocation · cash + investments</span>
             <div className={accStyles.allocationTrack}>
               {allocationSegments.map(seg => (
                 <div
@@ -596,8 +604,8 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
                             <div className={accStyles.accountMeta}>
                               <span className={accStyles.typeDot} style={{ background: account.tone }} />
                               <span>{account.type}</span>
-                              {account.share > 0 && (
-                                <span className={accStyles.sharePill}>{account.share}%</span>
+                              {!privacyMode && ['Cash', 'Bank', 'E-wallet'].includes(account.type) && account.share > 0 && (
+                                <span className={accStyles.sharePill} title="Share of liquid cash">{account.share}%</span>
                               )}
                               {account.notes && <span className={accStyles.accountNotes}>· “{account.notes}”</span>}
                             </div>
@@ -605,10 +613,10 @@ export default function Accounts({ user, data, profile = {}, symbol, privacyMode
                         </div>
 
                         <div className={accStyles.accountTrailing}>
-                          <div className={`${accStyles.accountBalance} ${account.isDebt ? accStyles.accountBalanceDebt : ''}`}>
+                          <div className={`${accStyles.accountBalance} ${!privacyMode && account.isDebt ? accStyles.accountBalanceDebt : ''}`}>
                             {money(account.signedBalance)}
                           </div>
-                          <span className={accStyles.accountBalanceSub}>Available</span>
+                          <span className={accStyles.accountBalanceSub}>Recorded balance</span>
                         </div>
                       </div>
 

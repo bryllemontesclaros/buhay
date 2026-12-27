@@ -1420,3 +1420,14 @@
     gap: 8px;
   }
 }
+
+/* Clarify which assets the allocation reports, independently of liquid total. */
+.allocationTitle {
+  color: var(--text2);
+  font-weight: 650;
+  font-size: 12px;
+  line-height: 1.4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .allocationFill { transition: none; }
+}

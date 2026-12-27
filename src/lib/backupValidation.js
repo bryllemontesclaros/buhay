@@ -51,7 +51,7 @@ function validatePeriodKey(key, label) {
   return key
 }
 
-function validatePeriodPayment(value, label, legacy) {
+function validatePeriodPayment(value, label, legacy, nested = false) {
   // Historical paid-period entries may be plain booleans, while newer ones
   // carry settlement metadata. Reject arbitrary nested arrays/objects as dates.
   if (value === null || bool(value)) return value
@@ -62,8 +62,21 @@ function validatePeriodPayment(value, label, legacy) {
   check(payment, 'amount', nonnegative, label)
   check(payment, 'paidAt', timestamp, label)
   check(payment, 'paid', bool, label)
-  many(payment, ['expenseId', 'accountId'], ref, label)
+  many(payment, ['expenseId', 'accountId', 'transferId', 'operationId'], ref, label)
   many(payment, ['date', 'dueDate'], dateOrEmpty, label)
+  if (own(payment, 'linkedPayments')) {
+    if (nested || !Array.isArray(payment.linkedPayments) || !payment.linkedPayments.length) throw new Error(`Invalid ${label}.linkedPayments in backup.`)
+    const entries = payment.linkedPayments
+    for (const entry of entries) {
+      if (!record(entry) || Object.keys(entry).some(key => !['transferId','amount','date'].includes(key)) || !documentId(entry.transferId) || !nonnegative(entry.amount) || entry.amount <= 0 || !date(entry.date)) throw new Error(`Invalid ${label}.linkedPayments in backup.`)
+    }
+    const last = entries.at(-1)
+    if (new Set(entries.map(entry => entry.transferId)).size !== entries.length || payment.transferId !== last.transferId || payment.amount !== last.amount || payment.date !== last.date) throw new Error(`Invalid ${label}.linkedPayments in backup.`)
+  }
+  if (own(payment, 'legacyMarker')) {
+    if (nested || !own(payment, 'linkedPayments')) throw new Error(`Invalid ${label}.legacyMarker in backup.`)
+    payment.legacyMarker = validatePeriodPayment(payment.legacyMarker, label + '.legacyMarker', legacy, true)
+  }
   return payment
 }
 
@@ -128,6 +141,9 @@ export function validateBackupRow(collection, input, { legacy = false } = {}) {
   } else if (collection === 'transfers') {
     required(row, 'amount', nonnegative, label)
     check(row, 'type', oneOf(['transfer', 'crypto_buy', 'crypto_sell']), label)
+    check(row, 'debtPeriodKey', value => month(value) || date(value), label)
+    check(row, 'debtBalanceDelta', value => nonnegative(value) && value <= row.amount, label)
+    if (own(row, 'debtPeriodKey') && (row.type !== 'transfer' || row.source !== 'debt-payment' || !own(row, 'debtBalanceDelta'))) throw new Error('Invalid linked debt payment metadata in backup.')
   } else if (collection === 'goals') {
     required(row, 'target', nonnegative, label)
     required(row, 'current', nonnegative, label)

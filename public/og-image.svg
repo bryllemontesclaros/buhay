@@ -1,126 +1,44 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
-  <title id="title">Buhay — Personal Finance, Bills, Budgets &amp; Cashflow</title>
-  <desc id="desc">Track balances, bills, budgets, savings, debts, and crypto holdings with Buhay.</desc>
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#070b09" />
-      <stop offset="50%" stop-color="#0b1410" />
-      <stop offset="100%" stop-color="#050806" />
-    </linearGradient>
-    <radialGradient id="emeraldGlow" cx="20%" cy="20%" r="60%">
-      <stop offset="0%" stop-color="#10b981" stop-opacity="0.18" />
-      <stop offset="60%" stop-color="#059669" stop-opacity="0.04" />
-      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
-    </radialGradient>
-    <radialGradient id="blueGlow" cx="80%" cy="80%" r="50%">
-      <stop offset="0%" stop-color="#0284c7" stop-opacity="0.12" />
-      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
-    </radialGradient>
-    <linearGradient id="logo-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#162e26" />
-      <stop offset="50%" stop-color="#0b1713" />
-      <stop offset="100%" stop-color="#050a08" />
-    </linearGradient>
-    <linearGradient id="logo-mark" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#34f590" />
-      <stop offset="50%" stop-color="#10b981" />
-      <stop offset="100%" stop-color="#059669" />
-    </linearGradient>
-    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#131f19" stop-opacity="0.9" />
-      <stop offset="100%" stop-color="#0d1612" stop-opacity="0.9" />
-    </linearGradient>
-  </defs>
-
-  <!-- Background Base -->
-  <rect width="1200" height="630" fill="url(#bg)" />
-  <rect width="1200" height="630" fill="url(#emeraldGlow)" />
-  <rect width="1200" height="630" fill="url(#blueGlow)" />
-
-  <!-- Left Content Block -->
-  <g transform="translate(80, 80)">
-    <!-- Brand Logo & Header -->
-    <g transform="translate(0, 0)">
-      <rect width="64" height="64" rx="16" fill="url(#logo-bg)" stroke="#34f590" stroke-width="1.5" stroke-opacity="0.4" />
-      <path
-        d="M18 14h15.5c6.3 0 10.8 3.7 10.8 9.1 0 3.5-1.9 6.2-5.1 7.6 4.4 1.3 7.1 4.7 7.1 9.2 0 6.4-5.3 10.1-12.8 10.1H18V14Zm13.5 14.5c3.6 0 5.8-1.8 5.8-4.7s-2.2-4.7-5.8-4.7h-7.3v9.4h7.3Zm1.2 15.7c4.1 0 6.6-2 6.6-5.2s-2.5-5.2-6.6-5.2h-8.5v10.4h8.5Z"
-        fill="url(#logo-mark)"
-      />
-      <text x="82" y="44" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'SF Pro Display', sans-serif" font-size="36" font-weight="800" letter-spacing="-0.5">Buhay</text>
-      <rect x="210" y="16" width="168" height="32" rx="16" fill="#162e26" stroke="#10b981" stroke-width="1" stroke-opacity="0.3" />
-      <text x="224" y="38" fill="#34f590" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="13" font-weight="700" letter-spacing="0.5">FINANCE TRACKER</text>
-    </g>
-
-    <!-- Main Taglines -->
-    <text x="0" y="160" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'SF Pro Display', sans-serif" font-size="56" font-weight="800" letter-spacing="-1.5">
-      Master Your Cashflow.
-    </text>
-    <text x="0" y="228" fill="#34f590" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'SF Pro Display', sans-serif" font-size="56" font-weight="800" letter-spacing="-1.5">
-      See Every Peso Clearly.
-    </text>
-
-    <!-- Subtitle -->
-    <text x="0" y="310" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="22" font-weight="400" line-height="1.5">
-      The calm finance tracker for cashflow, bills, budgets,
-    </text>
-    <text x="0" y="344" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="22" font-weight="400">
-      savings, debts, and crypto holdings.
-    </text>
-
-    <!-- Badges Row -->
-    <g transform="translate(0, 410)">
-      <g transform="translate(0, 0)">
-        <rect width="186" height="42" rx="10" fill="#131e19" stroke="#10b981" stroke-width="1" stroke-opacity="0.3" />
-        <text x="14" y="27" fill="#34f590" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="14" font-weight="700">✓ Zero Passwords</text>
-      </g>
-      <g transform="translate(202, 0)">
-        <rect width="210" height="42" rx="10" fill="#131e19" stroke="#10b981" stroke-width="1" stroke-opacity="0.3" />
-        <text x="14" y="27" fill="#34f590" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="14" font-weight="700">✓ Cashflow Calendar</text>
-      </g>
-      <g transform="translate(428, 0)">
-        <rect width="180" height="42" rx="10" fill="#131e19" stroke="#10b981" stroke-width="1" stroke-opacity="0.3" />
-        <text x="14" y="27" fill="#34f590" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="14" font-weight="700">✓ Privacy Mode</text>
-      </g>
-    </g>
+  <title id="title">Buhay — Cashflow &amp; Bills Tracker</title>
+  <desc id="desc">Sample cash calendar showing an estimated closing balance of ₱7,458 after payday and bills.</desc>
+  <rect width="1200" height="630" fill="#f5f0e6"/>
+  <g stroke="#dfd6c2" stroke-width="1" opacity=".55">
+    <path d="M72 0V630M144 0V630M216 0V630M288 0V630M360 0V630M432 0V630M504 0V630M576 0V630M648 0V630M720 0V630M792 0V630M864 0V630M936 0V630M1008 0V630M1080 0V630M1152 0V630"/>
   </g>
-
-  <!-- Right Graphic: Interactive Simulator Preview Card -->
-  <g transform="translate(730, 95)">
-    <rect width="400" height="440" rx="24" fill="url(#cardGrad)" stroke="#10b981" stroke-width="1.5" stroke-opacity="0.25" />
-    
-    <!-- Card Header -->
-    <text x="28" y="44" fill="#64748b" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="12" font-weight="700" letter-spacing="1">ESTIMATED NET WORTH</text>
-    <text x="28" y="86" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="34" font-weight="800" letter-spacing="-1">₱482,500.00</text>
-    <text x="28" y="112" fill="#34f590" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="13" font-weight="700">▲ +₱35,000 Liquid Runway this month</text>
-
-    <!-- Mini Forecast Graph Card -->
-    <g transform="translate(28, 136)">
-      <rect width="344" height="150" rx="16" fill="#0c1410" stroke="#1e2e26" stroke-width="1" />
-      <text x="16" y="28" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="12" font-weight="700">30-Day Cashflow Curve</text>
-      <text x="238" y="28" fill="#34f590" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="11" font-weight="700">● Positive Runway</text>
-      
-      <!-- Graph SVG Path -->
-      <path d="M 16 110 Q 70 125, 120 90 T 210 50 T 290 75 T 330 35" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" />
-      <circle cx="210" cy="50" r="4" fill="#34f590" />
-      <circle cx="330" cy="35" r="5" fill="#34f590" stroke="#0c1410" stroke-width="2" />
-      <text x="16" y="136" fill="#475569" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="10">Day 1 (₱52k)</text>
-      <text x="230" y="136" fill="#475569" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="10">Day 30 (₱79k)</text>
+  <g transform="translate(60 62)">
+    <rect width="52" height="52" rx="12" fill="#175c43"/>
+    <text x="26" y="38" text-anchor="middle" fill="#fffcf4" font-family="DejaVu Serif,serif" font-size="35" font-weight="700">B</text>
+    <text x="68" y="37" font-family="DejaVu Sans,sans-serif" font-size="32" font-weight="700" fill="#16241e">Buhay</text>
+    <text y="115" font-family="DejaVu Sans,sans-serif" font-size="16" font-weight="700" fill="#175c43" letter-spacing="1">A CALENDAR-FIRST MONEY NOTEBOOK</text>
+    <text y="198" font-family="DejaVu Serif,serif" font-size="52" font-weight="700" fill="#16241e">See what’s left</text>
+    <text y="264" font-family="DejaVu Serif,serif" font-size="52" font-weight="700" fill="#16241e">after payday</text>
+    <text y="330" font-family="DejaVu Serif,serif" font-size="52" font-weight="700" fill="#16241e">and bills.</text>
+    <text y="397" font-family="DejaVu Sans,sans-serif" font-size="22" fill="#4e5d55">Record income, plan bills and</text>
+    <text y="430" font-family="DejaVu Sans,sans-serif" font-size="22" fill="#4e5d55">estimate daily balances.</text>
+    <text y="492" font-family="DejaVu Sans,sans-serif" font-size="17" font-weight="700" fill="#175c43">MANUAL TRACKING · NO BANK CONNECTION</text>
+  </g>
+  <g transform="translate(646 94)">
+    <rect x="12" y="12" width="494" height="446" fill="#175c43" opacity=".1"/>
+    <rect width="494" height="446" fill="#fffcf4" stroke="#c9bda3"/>
+    <path d="M0 0H494V60H0Z" fill="#16241e"/>
+    <text x="22" y="37" font-family="DejaVu Sans,sans-serif" font-size="21" font-weight="700" fill="#fffcf4">Cash calendar</text>
+    <text x="472" y="36" text-anchor="end" font-family="DejaVu Sans,sans-serif" font-size="13" font-weight="700" fill="#e9e2d2">SAMPLE DATA</text>
+    <text x="22" y="100" font-family="DejaVu Sans,sans-serif" font-size="15" font-weight="700" fill="#4e5d55">ESTIMATED CLOSING CASH</text>
+    <text x="22" y="157" font-family="DejaVu Sans Mono,monospace" font-size="42" fill="#16241e">₱7,458</text>
+    <text x="472" y="150" text-anchor="end" font-family="DejaVu Sans,sans-serif" font-size="15" fill="#4e5d55">Dec 19 · ₱0 opening</text>
+    <g transform="translate(22 184)" font-family="DejaVu Sans,sans-serif" font-size="15" text-anchor="middle" fill="#16241e">
+      <g fill="#f8f3e7" stroke="#dfd6c2">
+        <rect width="60" height="76"/><rect x="65" width="60" height="76"/><rect x="130" width="60" height="76"/><rect x="195" width="60" height="76"/><rect x="260" width="60" height="76"/><rect x="325" width="60" height="76" fill="#e9f0e4" stroke="#175c43" stroke-width="2"/><rect x="390" width="60" height="76"/>
+      </g>
+      <text x="30" y="26">14</text><text x="95" y="26">15</text><text x="160" y="26">16</text><text x="225" y="26">17</text><text x="290" y="26">18</text><text x="355" y="26" font-weight="700">19</text><text x="420" y="26">20</text>
+      <g font-family="DejaVu Sans Mono,monospace" font-size="12" fill="#4e5d55"><text x="30" y="57">₱0</text><text x="95" y="57">₱34k</text><text x="160" y="57">₱34k</text><text x="225" y="57">₱34k</text><text x="290" y="57">₱34k</text><text x="355" y="57">₱7.5k</text><text x="420" y="57">₱7.5k</text></g>
+      <circle cx="113" cy="12" r="4" fill="#1c6b4c"/><circle cx="373" cy="12" r="4" fill="#a63a2a"/>
     </g>
-
-    <!-- Mini Metrics Strip -->
-    <g transform="translate(28, 304)">
-      <rect width="166" height="106" rx="14" fill="#0c1410" stroke="#1e2e26" stroke-width="1" />
-      <text x="14" y="26" fill="#64748b" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="10" font-weight="700">LIQUID CASHFLOW</text>
-      <text x="14" y="56" fill="#34f590" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="20" font-weight="800">₱68,240</text>
-      <text x="14" y="80" fill="#475569" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="10">BDO, GCash, Maya</text>
+    <path d="M22 288H472M22 351H472M22 414H472" stroke="#d6cbb4"/>
+    <g font-family="DejaVu Sans,sans-serif" font-size="21" fill="#16241e">
+      <text x="22" y="330">15 · Payday</text><text x="472" y="330" text-anchor="end" fill="#1c6b4c" font-family="DejaVu Sans Mono,monospace">+₱34,279</text>
+      <text x="22" y="393">19 · Bills</text><text x="472" y="393" text-anchor="end" fill="#a63a2a" font-family="DejaVu Sans Mono,monospace">−₱26,821</text>
     </g>
-
-    <g transform="translate(206, 304)">
-      <rect width="166" height="106" rx="14" fill="#0c1410" stroke="#1e2e26" stroke-width="1" />
-      <text x="14" y="26" fill="#64748b" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="10" font-weight="700">SAFE DAILY SPEND</text>
-      <text x="14" y="56" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="20" font-weight="800">₱920<tspan font-size="12" fill="#64748b">/day</tspan></text>
-      <rect x="14" y="74" width="138" height="6" rx="3" fill="#1e2e26" />
-      <rect x="14" y="74" width="98" height="6" rx="3" fill="#10b981" />
-    </g>
+    <text x="22" y="435" font-family="DejaVu Sans,sans-serif" font-size="13" fill="#4e5d55">Illustration only · estimates depend on recorded and planned items</text>
   </g>
 </svg>

@@ -1,56 +1,42 @@
 import { useEffect, useState, createContext, useContext, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { onAuthStateChanged, signOut } from 'firebase/auth'
-import { auth, db } from './lib/firebase'
-import { doc, onSnapshot } from 'firebase/firestore'
+import { auth } from './lib/firebaseAuth'
 import { PageLoader } from './components/Loading'
 import AppFeedback from './components/AppFeedback'
 import ErrorBoundary from './components/ErrorBoundary'
+import AppUpdateNotice from './components/AppUpdateNotice'
+import RouteMeta from './components/RouteMeta'
 import { beginAppFeedbackSession, getAppFeedbackSession } from './lib/appFeedback'
 import { createUidGenerationGuard } from './lib/accountHydration'
 import { getAccountDeletionState, subscribeAccountDeletion } from './lib/accountDeletion'
 import { discardUnownedCryptoCache } from './lib/crypto'
-import { withOfflineQueueLogout, forgetOfflineDeviceTrustOnSessionChange } from './lib/offlineQueue'
+import { forgetOfflineDeviceTrustOnSessionChange } from './lib/offlineSessionPrivacy'
+
+function RouteLoadFailure() {
+  const [online, setOnline] = useState(() => navigator.onLine !== false)
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine !== false)
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
+  return (
+    <div role="alert" style={{minHeight:'100dvh',display:'grid',placeItems:'center',padding:24,background:'var(--bg)',color:'var(--text)',textAlign:'center'}}>
+      <div style={{display:'grid',gap:12,maxWidth:340}}>
+        <h1 style={{fontSize:22,margin:0}}>{online ? 'This page could not load' : 'You are offline'}</h1>
+        <p style={{margin:0,color:'var(--text2)'}}>{online ? 'Check your connection, or reopen Buhay after an update. Save any work in other tabs before reloading.' : 'This page is not available offline yet. Reconnect and retry; your pending transactions have not been discarded.'}</p>
+        <button type="button" disabled={!online} onClick={() => window.location.reload()} style={{minHeight:44,color:'var(--text)',background:'var(--surface2)',border:'1px solid var(--border)',borderRadius:8}}>Retry page</button>
+      </div>
+    </div>
+  )
+}
 
 function safeLazy(importFn) {
-  return lazy(() => {
-    const key = 'buhay_chunk_reload_count'
-    return importFn()
-      .then(mod => {
-        if (typeof window !== 'undefined') sessionStorage.removeItem(key)
-        return mod
-      })
-      .catch(error => {
-        console.warn('Failed to load dynamic chunk, reloading app...', error)
-        if (typeof window !== 'undefined') {
-          const count = Number(sessionStorage.getItem(key) || 0)
-          if (count < 2) {
-            sessionStorage.setItem(key, String(count + 1))
-            window.location.reload()
-          }
-        }
-        return {
-          default: () => (
-            <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24, background: 'var(--bg, #09090b)', color: 'var(--text, #fafafa)', fontFamily: 'var(--font-body, sans-serif)', textAlign: 'center' }}>
-              <div style={{ display: 'grid', gap: 12, maxWidth: 320 }}>
-                <div style={{ fontSize: 16, fontWeight: 700 }}>App update available</div>
-                <div style={{ fontSize: 13, color: 'var(--text2, #a1a1aa)' }}>A new version was deployed. Tap below to reload.</div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sessionStorage.removeItem(key)
-                    window.location.reload()
-                  }}
-                  style={{ height: 44, padding: '0 18px', borderRadius: 8, border: 'none', background: 'var(--accent, #fafafa)', color: 'var(--accent-contrast, #09090b)', fontWeight: 600, cursor: 'pointer' }}
-                >
-                  Reload App
-                </button>
-              </div>
-            </div>
-          ),
-        }
-      })
-  })
+  return lazy(() => importFn().catch(() => ({ default: RouteLoadFailure })))
 }
 
 // Lazy-loaded route components for performance code-splitting with reload recovery
@@ -122,27 +108,33 @@ function useAuth() {
         unsubProfile = null
       }
       if (!user) return
-      unsubProfile = onSnapshot(doc(db, 'users', user.uid, 'profile', 'main'), { includeMetadataChanges: true }, snap => {
-        if (!isCurrent()) return
-        // An offline cache miss is not evidence that onboarding is required.
-        const localDeletion = getAccountDeletionState(user.uid)
-        if (!snap.exists() && snap.metadata.fromCache && localDeletion === 'idle') {
-          if (typeof navigator !== 'undefined' && !navigator.onLine) {
-            setState(current => isCurrent() ? { ...AUTH_LOADING, ready: true, user, profileError: true } : current)
-          }
-          return
-        }
-        setState(current => {
-          if (!isCurrent()) return current
-          const deletionPending = snap.exists()
-            ? snap.data()?.deletionPending === true
-            : localDeletion !== 'idle' || (current.user?.uid === user.uid && current.deletionPending)
-          return { ready: true, user, isNew: !snap.exists() && !deletionPending, profileError: false, deletionPending }
-        })
-      }, () => {
+      // Set the UID guard before the async data SDK load; stale users may
+      // never subscribe after a newer auth generation wins.
+      const failProfile = () => {
         if (!isCurrent()) return
         setState(current => isCurrent() ? { ...AUTH_LOADING, ready: true, user, profileError: true, deletionPending: current.user?.uid === user.uid && current.deletionPending } : current)
-      })
+      }
+      Promise.all([import('./lib/firebase'), import('firebase/firestore')]).then(([{ db }, { doc, onSnapshot }]) => {
+        if (!isCurrent()) return
+        unsubProfile = onSnapshot(doc(db, 'users', user.uid, 'profile', 'main'), { includeMetadataChanges: true }, snap => {
+          if (!isCurrent()) return
+          // An offline cache miss is not evidence that onboarding is required.
+          const localDeletion = getAccountDeletionState(user.uid)
+          if (!snap.exists() && snap.metadata.fromCache && localDeletion === 'idle') {
+            if (typeof navigator !== 'undefined' && !navigator.onLine) {
+              setState(current => isCurrent() ? { ...AUTH_LOADING, ready: true, user, profileError: true } : current)
+            }
+            return
+          }
+          setState(current => {
+            if (!isCurrent()) return current
+            const deletionPending = snap.exists()
+              ? snap.data()?.deletionPending === true
+              : localDeletion !== 'idle' || (current.user?.uid === user.uid && current.deletionPending)
+            return { ready: true, user, isNew: !snap.exists() && !deletionPending, profileError: false, deletionPending }
+          })
+        }, failProfile)
+      }).catch(failProfile)
     })
     return () => {
       guard.close()
@@ -171,6 +163,8 @@ function AccountUnavailable({ user }) {
     setLoggingOut(true)
     setLogoutError('')
     try {
+      const { withOfflineQueueLogout } = await import('./lib/offlineQueue')
+      if (auth.currentUser?.uid !== user.uid) throw new Error('Account changed during logout.')
       await withOfflineQueueLogout(user.uid, [], () => {
         if (auth.currentUser?.uid !== user.uid) throw new Error('Account changed during logout.')
         return signOut(auth)
@@ -282,6 +276,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
+      <AppUpdateNotice />
       <AuthContext.Provider value={authState}>
         <Suspense fallback={<PageLoader message="Loading..." />}>
           <Routes>
@@ -290,7 +285,7 @@ export default function App() {
             <Route path="/signup" element={<AuthRoute />} />
             <Route path="/privacy" element={<PrivacyPolicy />} />
             <Route path="/terms" element={<TermsPage />} />
-            <Route path="/app" element={<ProtectedRoute />} />
+            <Route path="/app" element={<><RouteMeta title="Your cash calendar — Buhay" description="Sign in to view your private cash calendar and financial records." path="/app" robots="noindex,nofollow" /><ProtectedRoute /></>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

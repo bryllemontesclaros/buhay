@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createOfflineTransactionId } from '../lib/offlineQueue'
+import { getComposerSubmitId, tryBeginTransactionSubmit, endTransactionSubmit } from '../lib/transactionComposerState'
 import ModalShell from '../components/ui/ModalShell'
 import { fsAdd, fsDel, fsUpdate, fsTransferAccounts, fsSetProfile } from '../lib/firestore'
 import { fsTransferFiatToCrypto, fsTransferCryptoToFiat } from '../lib/api/cryptoTransfers'
@@ -66,6 +68,8 @@ export default function CryptoPortfolio({
   // Transfer Modal State for Direct Cash Out / Buy
   const [showTransferModal, setShowTransferModal] = useState(false)
   const [transferSaving, setTransferSaving] = useState(false)
+  const transferLock = useRef(false)
+  const transferAttempt = useRef(null)
   const [transferForm, setTransferForm] = useState({
     fromAccountId: '',
     toAccountId: '',
@@ -119,6 +123,7 @@ export default function CryptoPortfolio({
       return
     }
 
+    if (!tryBeginTransactionSubmit(transferLock)) return
     setTransferSaving(true)
     try {
       if (isToCrypto) {
@@ -190,6 +195,7 @@ export default function CryptoPortfolio({
         const amount = parseFloat(transferForm.amount)
         const fromAcc = accounts.find(a => a._id === fromId)
         const toAcc = accounts.find(a => a._id === toId)
+        if (!fromAcc || !toAcc || !Number.isFinite(amount) || amount <= 0) throw new Error("Choose valid accounts and amount.")
         if (Number(fromAcc.balance || 0) < amount) {
           notifyApp({ title: 'Insufficient balance', message: `${fromAcc.name} only has ${fmt(fromAcc.balance, s)}.`, tone: 'warning' })
           setTransferSaving(false)
@@ -201,17 +207,20 @@ export default function CryptoPortfolio({
           amount,
           date: transferForm.date,
           desc: transferForm.desc,
-        })
+          operationId: getComposerSubmitId(transferAttempt, [user.uid, "account-transfer"], transferForm, createOfflineTransactionId),
+        }, accounts)
         notifyApp({
           title: 'Transfer complete',
           message: `Moved ${fmt(amount, s)} from ${fromAcc.name} to ${toAcc.name}.`,
           tone: 'success',
         })
       }
+      transferAttempt.current = null
       setShowTransferModal(false)
     } catch (err) {
       notifyApp({ title: 'Transfer failed', message: err.message || 'Could not complete transfer.', tone: 'error' })
     } finally {
+      endTransactionSubmit(transferLock)
       setTransferSaving(false)
     }
   }

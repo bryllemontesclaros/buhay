@@ -8,7 +8,7 @@ const firestoreMock = `
   export function read(path) { return structuredClone(rows.get(path)) }
   export function clear() { rows.clear() }
   const pathParts = args => args.filter(x => x != null).map(x => x.path || x).join('/')
-  export const doc = (...args) => ({ path: pathParts(args) })
+  export const doc = (...args) => { const path = pathParts(args); return { path, id: path.split('/').at(-1) } }
   export const collection = doc
   export class FieldPath { constructor(...parts) { this.parts = parts } }
   const DELETE = Symbol('deleteField')
@@ -54,7 +54,7 @@ const firestoreMock = `
   export const orderBy = addDoc
   export const onSnapshot = addDoc
   export const getDoc = addDoc
-  export const getDocs = addDoc
+  export const getDocs = async ref => ({ docs: [...rows.keys()].filter(path => path.startsWith(ref.path + "/")).map(path => ({ id: path.split("/").at(-1), data: () => read(path) })) })
   export const writeBatch = addDoc
   export const increment = addDoc
 `
@@ -63,6 +63,8 @@ const testSource = `
   import { seed, read, clear } from 'firebase/firestore'
   import { fsAddTransaction, fsUpdateTransaction, fsDeleteTransaction, fsUndoBillPayment, fsMarkBillPaid } from './src/lib/api/transactions.js'
 
+  import { fsTransferAccounts, fsDeleteTransfer, fsRecordLedgerDebtPayment } from './src/lib/api/accounts.js'
+  import { fsTransferGoal, fsUpdateSavingsGoal, fsDeleteSavingsGoal, fsCreateSavingsGoal } from './src/lib/api/goalPockets.js'
   const base = 'users/mock-user'
   const accountPath = id => base + '/accounts/' + id
   const expensePath = id => base + '/expenses/' + id
@@ -275,6 +277,104 @@ const testSource = `
   seed(billPath('invalid-weekday'), invalidWeekday)
   await assert.rejects(() => fsMarkBillPaid('mock-user', invalidWeekday, { skipExpense: true, date: '2026-12-27' }), /Invalid bill due weekday/)
   assert.deepEqual(read(billPath('invalid-weekday')), invalidWeekday)
+  // Ledger-only bill choice and omitted fallback.
+  setup()
+  const linkedBill = { ...weeklySunday, _id: 'linked', accountId: 'a' }
+  seed(billPath('linked'), linkedBill)
+  const payment = await fsMarkBillPaid('mock-user', linkedBill, { amount: 25, date: '2000-01-02', periodReferenceDate: '2000-01-02', accountId: '' })
+  assert.equal(read(expensePath(payment.transactionId)).accountId, '')
+  assert.equal(read(accountPath('a')).balance, 900)
+  const defaultBill = { ...linkedBill, _id: 'default' }
+  seed(billPath('default'), defaultBill)
+  const defaultPayment = await fsMarkBillPaid('mock-user', defaultBill, { amount: 25, date: '2000-01-09', periodReferenceDate: '2000-01-09' })
+  assert.equal(read(expensePath(defaultPayment.transactionId)).accountId, 'a')
+  assert.equal(read(accountPath('a')).balance, 875)
+  await assert.rejects(() => fsMarkBillPaid('mock-user', defaultBill, { amount: 0 }), /greater than zero/)
+  const transferPath = id => base + '/transfers/' + id
+  const goalPath = id => base + '/goals/' + id
+  const debtPath = id => base + '/debts/' + id
+  setup()
+  const tx = { operationId: 't1', fromAccountId: 'a', toAccountId: 'b', amount: 100, date: '2000-01-01' }
+  await fsTransferAccounts('mock-user', tx)
+  await fsTransferAccounts('mock-user', tx)
+  assert.equal(read(accountPath('a')).balance, 800)
+  assert.equal(read(accountPath('b')).balance, 600)
+  await assert.rejects(() => fsTransferAccounts('mock-user', { ...tx, amount: 200 }), /does not match/)
+  await fsDeleteTransfer('mock-user', { _id: 't1', amount: 999 })
+  await fsDeleteTransfer('mock-user', { _id: 't1', amount: 999 })
+  assert.equal(read(accountPath('a')).balance, 900)
+  assert.equal(read(accountPath('b')).balance, 500)
+  await assert.rejects(() => fsTransferAccounts('mock-user', { ...tx, operationId: 'missing', toAccountId: 'x' }), /no longer exists/)
+  assert.equal(read(transferPath('missing')), undefined)
+  seed(goalPath('g'), { name: 'Goal', target: 200, current: 0, pocketBalance: 0 })
+  const deposit = { operationId: 'g1', goalId: 'g', accountId: 'a', amount: 150, direction: 'in', date: '2000-01-01' }
+  await fsTransferGoal('mock-user', deposit)
+  await fsTransferGoal('mock-user', deposit)
+  assert.equal(read(goalPath('g')).pocketBalance, 150)
+  assert.equal(read(accountPath('a')).balance, 750)
+  await assert.rejects(() => fsTransferGoal('mock-user', { ...deposit, operationId: 'g2' }), /exceeds/)
+  await assert.rejects(() => fsUpdateSavingsGoal('mock-user', 'g', { current: 0 }, 0), /changed/)
+  await assert.rejects(() => fsDeleteSavingsGoal('mock-user', 'g'), /money out/)
+  await fsTransferGoal('mock-user', { ...deposit, operationId: 'g3', direction: 'out', amount: 100 })
+  await assert.rejects(() => fsDeleteTransfer('mock-user', { _id: 'g1' }), /later savings transfers/)
+  await fsDeleteTransfer('mock-user', { _id: 'g3' })
+  await fsDeleteTransfer('mock-user', { _id: 'g1' })
+  await fsDeleteTransfer('mock-user', { _id: 'g1' })
+  assert.equal(read(goalPath('g')).pocketBalance, 0)
+  assert.equal(read(accountPath('a')).balance, 900)
+  await fsDeleteSavingsGoal('mock-user', 'g')
+  assert.equal(read(goalPath('g')), undefined)
+  const createGoal = { name: 'Stable goal', target: 50, current: 0, accountId: '' }
+  await fsCreateSavingsGoal('mock-user', createGoal, 'stable-goal')
+  await fsCreateSavingsGoal('mock-user', createGoal, 'stable-goal')
+  assert.equal(read(goalPath('stable-goal')).pocketBalance, 0)
+  seed(debtPath('ledger'), { balance: 200 })
+  const ledgerPayment = { amount: 40, date: '2000-01-01', periodKey: '2000-01', operationId: 'ledger-payment', expectedBalance: 200 }
+  await fsRecordLedgerDebtPayment('mock-user', 'ledger', ledgerPayment)
+  await fsRecordLedgerDebtPayment('mock-user', 'ledger', ledgerPayment)
+  assert.equal(read(debtPath('ledger')).balance, 160)
+  await assert.rejects(() => fsRecordLedgerDebtPayment('mock-user', 'ledger', { ...ledgerPayment, operationId: 'other-attempt' }), /balance changed/)
+  seed(debtPath('d'), { accountId: 'b', balance: 200, paidPeriods: { older: { amount: 1 } } })
+  const debtPayment = { ...tx, operationId: 'dp', source: 'debt-payment', debtPayment: { debtId: 'd', periodKey: '2000-01' } }
+  await fsTransferAccounts('mock-user', debtPayment)
+  await fsTransferAccounts('mock-user', debtPayment)
+  assert.equal(read(debtPath('d')).balance, 100)
+  assert.equal(read(debtPath('d')).paidPeriods['2000-01'].transferId, 'dp')
+  // Two legitimate partial payments in one period retain independent markers.
+  const second = { ...debtPayment, operationId: 'dp2', amount: 50 }
+  await fsTransferAccounts('mock-user', second)
+  await fsTransferAccounts('mock-user', second)
+  assert.equal(read(debtPath('d')).balance, 50)
+  assert.equal(read(debtPath('d')).paidPeriods['2000-01'].linkedPayments.length, 2)
+  await fsDeleteTransfer('mock-user', { _id: 'dp2' })
+  assert.equal(read(debtPath('d')).balance, 100)
+  assert.equal(read(debtPath('d')).paidPeriods['2000-01'].transferId, 'dp')
+  await fsDeleteTransfer('mock-user', { _id: 'dp2' })
+  assert.equal(read(debtPath('d')).balance, 100)
+  await fsDeleteTransfer('mock-user', { _id: 'dp' })
+  assert.equal(read(debtPath('d')).balance, 200)
+  assert.equal(read(debtPath('d')).paidPeriods['2000-01'], undefined)
+  assert.equal(read(debtPath('d')).paidPeriods.older.amount, 1)
+  // Preserve pre-existing legacy period marker, and don't mutate ambiguous legacy transfer.
+  seed(debtPath('d'), { accountId: 'b', balance: 200, paidPeriods: { '2000-01': { amount: 5, date: '2000-01-01' } } })
+  await fsTransferAccounts('mock-user', { ...debtPayment, operationId: 'dp3' })
+  await fsDeleteTransfer('mock-user', { _id: 'dp3' })
+  assert.deepEqual(read(debtPath('d')).paidPeriods['2000-01'], { amount: 5, date: '2000-01-01' })
+  // Removing the older linked payment preserves the newer one.
+  await fsTransferAccounts('mock-user', { ...debtPayment, operationId: 'dp4' })
+  await fsTransferAccounts('mock-user', { ...second, operationId: 'dp5' })
+  await fsDeleteTransfer('mock-user', { _id: 'dp4' })
+  assert.equal(read(debtPath('d')).paidPeriods['2000-01'].transferId, 'dp5')
+  await fsDeleteTransfer('mock-user', { _id: 'dp5' })
+  assert.deepEqual(read(debtPath('d')).paidPeriods['2000-01'], { amount: 5, date: '2000-01-01' })
+  seed(transferPath('legacy-debt'), { type: 'transfer', source: 'debt-payment', amount: 100, fromAccountId:'a', toAccountId:'b' })
+  await assert.rejects(() => fsDeleteTransfer('mock-user', { _id: 'legacy-debt' }), /older debt payment/)
+  assert.equal(read(accountPath('a')).balance, 900)
+  assert.equal(read(transferPath('legacy-debt')).amount, 100)
+  seed(transferPath('crypto'), { type: 'crypto_buy', amount: 100, fromAccountId: 'a', toAccountId: 'crypto:btc' })
+  await assert.rejects(() => fsDeleteTransfer('mock-user', { _id: 'crypto' }), /Crypto transfers cannot be safely reversed/)
+  assert.equal(read(accountPath('a')).balance, 900)
+  assert.equal(read(transferPath('crypto')).amount, 100)
   console.log('Transaction concurrency, legacy bill undo, Sunday payments, and account guards passed (mock Firebase; no live data).')
 `
 const result = await build({

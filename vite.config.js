@@ -2,6 +2,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { execSync } from 'child_process'
 import fs from 'fs'
+import path from 'node:path'
+import { createHash } from 'node:crypto'
 
 const pkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf-8'))
 
@@ -15,8 +17,26 @@ try {
   console.warn('Could not get git commit info')
 }
 
+// Versioned, explicit public build artifacts only.
+function publicShellWorker() {
+  return {
+    name: 'buhay-public-shell-worker',
+    apply: 'build',
+    enforce: 'post',
+    writeBundle(options, bundle) {
+      const workerSource = fs.readFileSync(new URL('./public/sw.js', import.meta.url), 'utf8')
+      const assets = ['/index.html', '/manifest.json', '/buhay-icon.svg', '/favicon.svg',
+        ...Object.keys(bundle).filter(file => /^assets\/[A-Za-z0-9_.-]+$/.test(file)).sort().map(file => '/' + file)]
+      const indexHtml = fs.readFileSync(path.join(options.dir, 'index.html'), 'utf8')
+      const version = createHash('sha256').update(workerSource).update(JSON.stringify(assets)).update(indexHtml).digest('hex').slice(0, 20)
+      const worker = workerSource.replace('__BUHAY_SW_BUILD_ID__', version)
+        .replace('/*__BUHAY_SW_ASSETS__*/ []', JSON.stringify(assets))
+      fs.writeFileSync(path.join(options.dir, 'sw.js'), worker)
+    },
+  }
+}
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), publicShellWorker()],
   define: {
     __COMMIT_HASH__: JSON.stringify(commitHash),
     __COMMIT_MESSAGE__: JSON.stringify(commitMessage),
@@ -26,7 +46,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          'firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore'],
           'react-vendor': ['react', 'react-dom'],
         }
       }

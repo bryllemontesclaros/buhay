@@ -217,9 +217,11 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
     } else if (!(await confirmDeleteApp(tx.desc || 'this transfer'))) return false
 
     try {
-      if (tx.type === 'transfer') {
-        await fsDeleteTransfer(user.uid, tx, data.accounts, data.goals)
-        notifyApp({ title: 'Transfer deleted', message: 'The transfer was removed and balances were reversed.', tone: 'success' })
+      if (['transfer', 'crypto_buy', 'crypto_sell'].includes(tx.type)) {
+        const reversed = await fsDeleteTransfer(user.uid, tx, data.accounts, data.goals)
+        notifyApp(reversed === false
+          ? { title: 'Transfer already removed', message: 'No additional balance change was made.', tone: 'info' }
+          : { title: 'Transfer deleted', message: 'The transfer was removed and balances were reversed.', tone: 'success' })
         return true
       }
 
@@ -229,7 +231,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
       return true
     } catch (error) {
       console.error(error)
-      notifyApp({ title: 'Delete failed', message: 'Could not delete this entry. Try again.', tone: 'error' })
+      notifyApp({ title: 'Delete failed', message: error?.message || 'Could not delete this entry. Try again.', tone: 'error' })
       return false
     }
   }
@@ -401,12 +403,13 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
             </span>
             <input
               className={hStyles.searchInput}
+              aria-label="Search transactions"
               placeholder="Search note, category, or subcategory..."
               value={search}
               onChange={event => setSearch(event.target.value)}
             />
             {search && (
-              <button type="button" className={hStyles.clearSearch} onClick={() => setSearch('')}>
+              <button type="button" className={hStyles.clearSearch} aria-label="Clear search" onClick={() => setSearch('')}>
                 ✕
               </button>
             )}
@@ -415,7 +418,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
           <button
             type="button"
             className={`${hStyles.filterBtn} ${hasActiveFilters ? hStyles.filterBtnActive : ''}`}
-            onClick={() => setShowFilters(value => !value)}
+            aria-expanded={showFilters} aria-controls="history-filters" onClick={() => setShowFilters(value => !value)}
           >
             {hasActiveFilters ? '⚙️ Filters (Active)' : '⚙️ Filters'}
           </button>
@@ -430,7 +433,7 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                 key={t}
                 type="button"
                 className={`${hStyles.typePill} ${isActive ? hStyles.typePillActive : ''}`}
-                onClick={() => setFilterType(isActive && t !== 'All types' ? 'All types' : t)}
+                aria-pressed={isActive} onClick={() => setFilterType(isActive && t !== 'All types' ? 'All types' : t)}
               >
                 {t}
               </button>
@@ -440,25 +443,25 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
 
         {/* EXPANDABLE FILTER DRAWER */}
         {showFilters && (
-          <div className={hStyles.filterPanel}>
+          <div className={hStyles.filterPanel} id="history-filters">
             <div className={hStyles.filterGrid}>
               <div className={hStyles.filterGroup}>
-                <label>Category</label>
-                <select value={filterCat} onChange={event => setFilterCat(event.target.value)}>
+                <label htmlFor="history-category-filter">Category</label>
+                <select id="history-category-filter" value={filterCat} onChange={event => setFilterCat(event.target.value)}>
                   {ALL_CATS.map(cat => <option key={cat}>{cat}</option>)}
                 </select>
               </div>
               <div className={hStyles.filterGroup}>
-                <label>Month</label>
-                <input
+                <label htmlFor="history-month-filter">Month</label>
+                <input id="history-month-filter"
                   type="month"
                   value={filterMonth}
                   onChange={event => setFilterMonth(event.target.value || getMonthKey(today()))}
                 />
               </div>
               <div className={hStyles.filterGroup}>
-                <label>Sort by</label>
-                <select value={sortBy} onChange={event => setSortBy(event.target.value)}>
+                <label htmlFor="history-sort-filter">Sort by</label>
+                <select id="history-sort-filter" value={sortBy} onChange={event => setSortBy(event.target.value)}>
                   <option value="date-desc">Newest first</option>
                   <option value="date-asc">Oldest first</option>
                   <option value="amount-desc">Highest amount</option>
@@ -548,10 +551,10 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                     >
                       <div
                         className={`${hStyles.txRow} ${isPaid ? '' : hStyles.txRowUnpaid}`}
-                        onClick={() => openEdit(tx)}
                       >
+                        <button type="button" className={hStyles.txEditTarget} onClick={() => openEdit(tx)} aria-label={`Edit ${tx.desc || tx.cat || 'transaction'}`}>
                         {/* 1. Leading Icon */}
-                        <div
+                        <span
                           className={hStyles.txIcon}
                           style={{
                             background: typeBg[tx.type] || 'var(--surface2)',
@@ -559,18 +562,18 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                           }}
                         >
                           {mark}
-                        </div>
+                        </span>
 
                         {/* 2. Middle Details */}
-                        <div className={hStyles.txInfo}>
-                          <div className={hStyles.txTitleRow}>
+                        <span className={hStyles.txInfo}>
+                          <span className={hStyles.txTitleRow}>
                             <span className={hStyles.txDesc}>
                               {tx.desc || tx.cat || 'Transaction'}
                             </span>
                             {tx.recur && <span className={hStyles.txRecurPill} title={`Recurring ${tx.recur}`}>↻</span>}
-                          </div>
+                          </span>
 
-                          <div className={hStyles.txMetaRow}>
+                          <span className={hStyles.txMetaRow}>
                             <span className={hStyles.txCat}>
                               {tx.type === 'transfer'
                                 ? `${tx.fromGoalName || tx.fromAccountName || 'Account'} → ${tx.toGoalName || tx.toAccountName || 'Account'}`
@@ -581,9 +584,10 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                                 {acc.name}
                               </span>
                             )}
-                          </div>
-                        </div>
+                          </span>
+                        </span>
 
+                        </button>
                         {/* 3. Trailing Amount & Status */}
                         <div className={hStyles.txRight}>
                           <div
@@ -605,12 +609,13 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                                   e.stopPropagation()
                                   handleTogglePaymentStatus(tx)
                                 }}
-                                title="Click to toggle paid/unpaid status"
+                                aria-label={`Mark ${tx.desc || tx.cat || 'transaction'} as ${isPaid ? 'unpaid' : 'paid'}`}
                               >
                                 {isPaid ? 'Paid' : 'Unpaid'}
                               </StatusBadge>
                             )}
                           </div>
+                          <button type="button" className={hStyles.txDeleteAction} onClick={() => handleDelete(tx)} aria-label={`Delete ${tx.desc || tx.cat || 'transaction'}`}>Delete</button>
                         </div>
                       </div>
                     </SwipeableCard>
@@ -638,13 +643,13 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
               <div className={hStyles.modalEyebrow}>Record Details</div>
               <div id={titleId} className={hStyles.modalTitle}>Edit Transaction</div>
             </div>
-            <button onClick={closeEdit} disabled={editSaving} className={hStyles.modalClose}>✕</button>
+            <button type="button" aria-label="Close edit transaction" onClick={closeEdit} disabled={editSaving} className={hStyles.modalClose}>✕</button>
           </div>
 
             <div className={hStyles.modalBody}>
               <div className={styles.formGroup}>
-                <label className={hStyles.fieldLabel}>Description</label>
-                <input
+                <label className={hStyles.fieldLabel} htmlFor="history-edit-description">Description</label>
+                <input id="history-edit-description"
                   className={hStyles.fieldInput}
                   value={editForm.desc}
                   disabled={editSaving}
@@ -656,8 +661,8 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
 
               <div className={styles.formRowTwoCol}>
                 <div className={styles.formGroup}>
-                  <label className={hStyles.fieldLabel}>Amount ({s})</label>
-                  <input
+                  <label className={hStyles.fieldLabel} htmlFor="history-edit-amount">Amount ({s})</label>
+                  <input id="history-edit-amount"
                     type="number"
                     step="any"
                     min="0"
@@ -669,8 +674,8 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                 </div>
 
                 <div className={styles.formGroup}>
-                  <label className={hStyles.fieldLabel}>Payment Status</label>
-                  <select
+                  <label className={hStyles.fieldLabel} htmlFor="history-edit-payment-status">Payment Status</label>
+                  <select id="history-edit-payment-status"
                     className={hStyles.fieldInput}
                     value={editForm.paymentStatus}
                     disabled={editSaving}
@@ -684,8 +689,8 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
 
               <div className={styles.formRowTwoCol}>
                 <div className={styles.formGroup}>
-                  <label className={hStyles.fieldLabel}>Category</label>
-                  <select
+                  <label className={hStyles.fieldLabel} htmlFor="history-edit-category">Category</label>
+                  <select id="history-edit-category"
                     className={hStyles.fieldInput}
                     value={editForm.cat}
                     disabled={editSaving}
@@ -698,8 +703,8 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
                 </div>
 
                 <div className={styles.formGroup}>
-                  <label className={hStyles.fieldLabel}>Subcategory</label>
-                  <select
+                  <label className={hStyles.fieldLabel} htmlFor="history-edit-subcategory">Subcategory</label>
+                  <select id="history-edit-subcategory"
                     className={hStyles.fieldInput}
                     value={editForm.subcat}
                     disabled={editSaving}
@@ -713,8 +718,8 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
               </div>
 
               <div className={styles.formGroup}>
-                <label className={hStyles.fieldLabel}>Account</label>
-                <select
+                <label className={hStyles.fieldLabel} htmlFor="history-edit-account">Account</label>
+                <select id="history-edit-account"
                   className={hStyles.fieldInput}
                   value={editForm.accountId}
                   disabled={editSaving}
@@ -731,8 +736,8 @@ export default function History({ user, data, symbol, privacyMode = false, hideH
 
               {isEditCreditCard && editBillingCycleOptions.length > 0 && (
                 <div className={styles.formGroup}>
-                  <label className={hStyles.fieldLabel}>💳 Billing Statement</label>
-                  <select
+                  <label className={hStyles.fieldLabel} htmlFor="history-edit-billing">💳 Billing Statement</label>
+                  <select id="history-edit-billing"
                     className={hStyles.fieldInput}
                     value={editForm.billingCycle || 'auto'}
                     disabled={editSaving}

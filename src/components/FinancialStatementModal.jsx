@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
+import ModalShell from './ui/ModalShell'
 import {
   getCurrentBalance,
   getBuhayNetWorth,
@@ -116,9 +116,8 @@ export default function FinancialStatementModal({ data = {}, profile = {}, symbo
 
   if (typeof document === 'undefined') return null
 
-  return createPortal(
-    <div className={styles.overlay} onClick={onClose}>
-      <div className={styles.modal} onClick={e => e.stopPropagation()}>
+  return (
+    <ModalShell onClose={onClose} ariaLabel="Financial statement" overlayClassName={styles.overlay} className={styles.modal}>
         {/* Top Control Bar (Screen only) */}
         <div className={styles.controlBar}>
           <div className={styles.rangePills}>
@@ -365,8 +364,6 @@ export default function FinancialStatementModal({ data = {}, profile = {}, symbo
             <span>Generated from Client-Side Verified Records</span>
           </div>
         </div>
-      </div>
-    </div>,
-    document.body
+    </ModalShell>
   )
 }

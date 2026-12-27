@@ -1,40 +1,53 @@
-// Buhay / Buhay Service Worker (Network-First, Auto-Purge Old Caches)
-self.addEventListener('install', e => {
-  self.skipWaiting()
-})
-
-self.addEventListener('message', event => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting()
-  }
-})
-
-self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k)))).then(() => self.clients.claim())
-  )
-})
-
-self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url)
-
-  // Never intercept Firebase, Google auth, analytics, APIs, or non-GET writes.
-  if (
-    url.hostname.includes('firebase') ||
-    url.hostname.includes('google') ||
-    url.hostname.includes('googleapis') ||
-    url.hostname.includes('gstatic') ||
-    url.hostname.includes('firebaseapp') ||
-    url.hostname.includes('openstreetmap') ||
-    url.hostname.includes('cartocdn') ||
-    url.hostname.includes('unpkg') ||
-    e.request.method !== 'GET'
-  ) {
+// Versioned public build assets only. Never cache financial records, API
+// responses, Firebase requests, receipt objects or arbitrary URLs.
+const BUILD_ID = '__BUHAY_SW_BUILD_ID__'
+const STATIC_ASSETS = /*__BUHAY_SW_ASSETS__*/ []
+const CACHE_PREFIX = 'buhay-public-shell-v2:'
+const CACHE_NAME = CACHE_PREFIX + BUILD_ID
+const STATIC_PATHS = new Set(STATIC_ASSETS)
+const SHELL_ROUTES = new Set(['/', '/login', '/signup', '/app', '/privacy', '/terms'])
+self.addEventListener('install', event => {
+  if (!STATIC_PATHS.has('/index.html')) {
+    event.waitUntil(Promise.reject(new Error('Missing app-shell manifest')))
     return
   }
-
-  // Network-first for EVERYTHING: Always try network to get newest deployment, fallback to cache only if truly offline
-  e.respondWith(
-    fetch(e.request).catch(() => caches.match(e.request))
-  )
+  event.waitUntil((async () => {
+    try {
+      const cache = await caches.open(CACHE_NAME)
+      await cache.addAll(STATIC_ASSETS.map(path => new Request(path, { cache: 'reload' })))
+      const cachedIndex = await cache.match('/index.html')
+      const indexHtml = await cachedIndex.text()
+      const entryPaths = [...indexHtml.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(match => match[1])
+      if (!entryPaths.length || entryPaths.some(path => !STATIC_PATHS.has(path))) throw new Error('App shell does not match this build')
+    } catch (error) {
+      await caches.delete(CACHE_NAME)
+      throw error
+    }
+    // Natural activation only: active tabs may have unsaved financial edits.
+  })())
+})
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys()
+    await Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map(key => caches.delete(key)))
+    await self.clients.claim()
+  })())
+})
+self.addEventListener('fetch', event => {
+  const request = event.request
+  const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.search || request.headers.has('authorization')) return
+  if (request.mode === 'navigate' && SHELL_ROUTES.has(url.pathname)) {
+    // Never cache navigation responses: offline uses prebuilt static index.
+    event.respondWith(fetch(request).catch(async () => {
+      const cache = await caches.open(CACHE_NAME)
+      return await cache.match('/index.html') || Response.error()
+    }))
+    return
+  }
+  if (!STATIC_PATHS.has(url.pathname) || url.pathname === '/index.html') return
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME)
+    return await cache.match(url.pathname) || fetch(request)
+  })())
 })

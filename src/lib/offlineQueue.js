@@ -47,6 +47,7 @@ export function getOfflineDeviceStatus(uid) {
     return {
       trusted: isQueueStorageTrusted(localStorage, uid),
       held: Boolean(getQueueHold(localStorage, uid)),
+      busy: lifecycleUsers.has(uid) || processingQueues.has(uid),
       ...countPendingQueueEntries(localStorage, uid),
     }
   } catch {
@@ -137,10 +138,12 @@ export async function processOfflineQueue(uid, accounts = []) {
   const feedback = createAccountFeedback(uid)
   const processing = Promise.resolve().then(() => withQueueLock(() => processQueueForUser(uid, accounts, { feedback })))
   processingQueues.set(uid, processing)
+  queueChanged()
   try {
     return await processing
   } finally {
     if (processingQueues.get(uid) === processing) processingQueues.delete(uid)
+    queueChanged()
   }
 }
 
@@ -276,6 +279,63 @@ export async function withOfflineQueueDestructiveAction(uid, action, { afterPurg
   }
 }
 
+// Browser-local coordination: backups may not race pending local writes.
+// Other devices are not covered; avoid concurrent editing during restore.
+function offlineBackupError(code, message) {
+  return Object.assign(new Error(message), { code: 'offline/backup-' + code })
+}
+function requireBackupUser(uid) {
+  if (!currentUserIs(uid)) throw offlineBackupError('account', 'The signed-in account changed. Review the current account before retrying the backup.')
+}
+function requireBackupOnline() {
+  if (!isOnline()) throw offlineBackupError('connection', 'Reconnect before creating or restoring a backup.')
+}
+
+export async function withOfflineQueueBackupAction(uid, action) {
+  requireBackupUser(uid)
+  requireBackupOnline()
+  if (lifecycleUsers.has(uid)) throw offlineBackupError('busy', 'Another account operation is in progress. Try again when it finishes.')
+  lifecycleUsers.add(uid)
+  queueChanged()
+  try {
+    return await withQueueLock(async locked => {
+      requireBackupUser(uid)
+      if (!locked) throw offlineBackupError('lock', 'This browser cannot safely coordinate backups with other tabs. Use a browser that supports Web Locks.')
+      requireBackupOnline()
+      let status, held
+      try {
+        status = countPendingQueueEntries(localStorage, uid)
+        held = getQueueHold(localStorage, uid)
+      } catch {
+        throw offlineBackupError('storage', 'Buhay could not read offline device records. No backup operation was started. Review browser storage before trying again.')
+      }
+      if (status.unknown) throw offlineBackupError('unknown', 'Some older offline records could not be safely identified. Review Offline device privacy before creating or restoring a backup. No records were changed.')
+      if (held) throw offlineBackupError('held', 'Offline synchronization is paused. Review Offline device privacy and resolve the previous cleanup before creating or restoring a backup. No records were changed.')
+      if (status.count) throw offlineBackupError('pending', 'Review Offline device privacy and synchronize any pending records before creating or restoring a backup. No records were changed.')
+      try { changeGeneration(uid) }
+      catch { throw offlineBackupError('storage', 'Buhay could not coordinate local device records. No backup operation was started. Review browser storage before trying again.') }
+      let succeeded = false
+      try {
+        const result = await action()
+        requireBackupUser(uid)
+        succeeded = true
+        return result
+      } finally {
+        try { changeGeneration(uid) }
+        catch {
+          // Never mask the original action error. If the action succeeded but
+          // local coordination failed, report uncertainty, not a safe retry.
+          if (succeeded) throw offlineBackupError('storage-after-action', 'The backup operation finished, but local device coordination could not be verified. Review your current records before retrying.')
+          console.warn('Backup coordination could not be finalized.')
+        }
+      }
+    })
+  } finally {
+    lifecycleUsers.delete(uid)
+    queueChanged()
+  }
+}
+
 export async function revokeOfflineDeviceTrust(uid) {
   requireCurrentUser(uid)
   return withQueueLock(() => {
@@ -311,16 +371,4 @@ export async function resumeOfflineSync(uid, accounts = []) {
   return true
 }
 
-// Implicit auth-session changes (including another tab signing out) cannot be
-// interpreted as consent to discard pending records. Revoke future plaintext
-// persistence for the previous UID, preserving all pending entries and holds.
-export function forgetOfflineDeviceTrustOnSessionChange(uid) {
-  if (!uid) return
-  try {
-    changeGeneration(uid)
-    setQueueStorageTrust(localStorage, uid, false)
-    queueChanged()
-  } catch {
-    console.warn('Could not revoke offline device consent after the session changed.')
-  }
-}
+export { forgetOfflineDeviceTrustOnSessionChange } from './offlineSessionPrivacy'

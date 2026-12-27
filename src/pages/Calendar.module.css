@@ -3061,3 +3061,79 @@
     border-radius: 10px;
   }
 }
+
+/* Daylight Ledger: date-scoped balance and the next decision, before the grid. */
+.cashDecisionStrip {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.cashDecisionPrimary, .cashDecisionSecondary {
+  min-width: 0;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.cashDecisionPrimary { background: var(--surface2); border-radius: inherit; }
+.cashDecisionSecondary { border-inline-start: 1px solid var(--border); }
+.cashDecisionLabel { color: var(--text2); font-size: 12px; line-height: 1.4; font-weight: 650; }
+.cashDecisionValue {
+  font: 650 clamp(20px, 2.5vw, 30px)/1.15 var(--font-mono);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.cashDecisionSmallValue {
+  font: 600 17px/1.3 var(--font-mono);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.cashDecisionDanger { color: var(--red); }
+.cashDecisionDetail { color: var(--text2); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.outlookRadarLabel, .outlookDeadlinesLabel { font-size: 12px; text-transform: none; letter-spacing: 0; }
+.outlookRadarSub { font-size: 12px; }
+.outlookRadarValue { overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  .cashDecisionStrip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cashDecisionPrimary { grid-column: 1 / -1; border-bottom: 1px solid var(--border); }
+  .cashDecisionSecondary:nth-child(2) { border-inline-start: 0; }
+  .cashDecisionPrimary, .cashDecisionSecondary { padding: 10px 12px; }
+  .cashDecisionValue { font-size: 25px; }
+  .cashDecisionSmallValue { font-size: 14px; }
+  .calHeader .nav { grid-template-columns: 44px minmax(105px, 1fr) 44px auto; }
+  .calHeader .navBtn { width: 44px; min-width: 44px; max-width: 44px; height: 44px; min-height: 44px; max-height: 44px; }
+  .calHeader .todayNavBtn, .calHeader .viewToggleBtn, .calHeader .monthJumpWrap { min-height: 44px; }
+  .calHeader .monthJumpWrap { width: 100%; }
+  .calHeader .monthLabel { font-size: clamp(13px, 4.1vw, 16px); }
+}
+/* Accessible calendar layout switch and compact, readable alternative. */
+.calendarLayoutBar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px;flex-wrap:wrap}
+.calendarLayouts{display:flex;gap:4px;align-items:center}
+.calendarLayouts button{min-height:40px;padding:7px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text2);font:inherit;font-size:12px;cursor:pointer}
+.calendarLayouts button[aria-pressed=true]{background:var(--accent-glow);border-color:var(--accent);color:var(--accent);font-weight:700}
+.calendarLayoutHint{font-size:12px;color:var(--text2)}
+.dayNames[hidden]{display:none!important}
+.agendaGrid.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;touch-action:pan-y}
+.agendaGrid .otherMonth{display:none}
+.agendaGrid .cell{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px 12px;align-items:center;text-align:left;padding:10px 12px;min-height:52px;overflow:hidden}
+.agendaGrid .cellTop{grid-column:1;grid-row:1;justify-content:flex-start;gap:6px;min-width:70px}
+.agendaWeekday{font-size:13px;color:var(--text2)}
+.agendaGrid .cellAlerts,.agendaGrid .activityDots,.agendaGrid .activityDotsSpacer{display:none}
+.agendaEvents{font-size:12px;color:var(--text2);overflow-wrap:anywhere;line-height:1.5}
+.agendaGrid .cellBalance{font-size:14px;line-height:1.4;white-space:normal;text-align:right;overflow-wrap:anywhere;justify-content:flex-end;grid-column:3}
+.calendarEventLegend{display:flex;flex-wrap:wrap;gap:6px 13px;font-size:11px;color:var(--text2);margin-block:10px}
+.calendarEventLegend span{display:flex;gap:5px;align-items:center}
+.scheduleDateGroupHeader,.itemCardMain{border:0;background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.scheduleDateGroupHeader{width:100%;min-height:44px}
+.itemCardMain{min-height:44px;flex:1;min-width:0}
+.debtDueAlert,.cellDueBadge,.debtStatementAlert,.overdueBillAlert{animation:none!important;box-shadow:none!important;filter:none!important}
+.debtDueAlert{border-radius:1px;transform:rotate(45deg);background:var(--red)}
+@media(max-width:860px){.calendarLayouts button{min-height:44px}.cellBalance{font-size:11px;overflow:hidden;text-overflow:clip}.dayName{font-size:10px}}
+@media(max-width:420px){.calendarLayoutHint{display:none}.agendaGrid .cell{grid-template-columns:70px minmax(0,1fr);gap:5px 8px}.agendaGrid .cellBalance{grid-column:2;grid-row:2}.agendaGrid .agendaEvents{grid-column:2;grid-row:1}.cellBalance{font-size:10px;overflow:hidden}.dayName{font-size:10px}}

@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 
 const DEFAULT_ORIGIN = 'https://buhay-app.vercel.app'
-const DEFAULT_OG_IMAGE = `${DEFAULT_ORIGIN}/og-image.svg`
-const DEFAULT_OG_IMAGE_ALT = 'Buhay all-in-one life tracker for Filipinos'
+const DEFAULT_OG_IMAGE = `${DEFAULT_ORIGIN}/og-image.png`
+const DEFAULT_OG_IMAGE_ALT = 'Buhay sample cash calendar showing an estimated closing balance after payday and bills'
 
 function upsertMetaByName(name, content) {
   if (typeof document === 'undefined') return

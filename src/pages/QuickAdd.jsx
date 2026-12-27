@@ -387,6 +387,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
       <div className={styles.descRow}>
         <input
           className={styles.descInput}
+          aria-label="Transaction description"
           placeholder={isIncome ? 'What is this income? (e.g. Salary)' : 'What did you buy? (e.g. Lunch)'}
           value={desc}
           disabled={saving}
@@ -415,6 +416,7 @@ export default function QuickAdd({ user, profile = {}, accounts = [], debts = []
                   key={preset.key}
                   type="button"
                   className={`${styles.quickCat} ${active ? styles.quickCatActive : ''}`}
+                  aria-pressed={active}
                   onClick={() => applyPresetSelection(preset.key)}
                   disabled={saving}
                 >

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import ModalShell from '../components/ui/ModalShell'
 import { Link } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import {
@@ -17,7 +17,7 @@ import { fsAdd, fsDeleteAccountData, fsFinalizeAccountDeletion, fsResetFinancial
 import { LEGAL_CONTACT_EMAIL, LEGAL_CONTACT_HREF, LEGAL_OPERATOR_NAME } from '../lib/legal'
 import { DEFAULT_NOTIFICATION_PREFS, getNotificationPrefs } from '../lib/notifications'
 import { generateStructuredCSV, generateCleanJSONBackup, parseAndValidateBackup } from '../lib/exportEngine'
-import { withOfflineQueueDestructiveAction } from '../lib/offlineQueue'
+import { withOfflineQueueDestructiveAction, withOfflineQueueBackupAction } from '../lib/offlineQueue'
 import { getAccountDeletionState, setAccountDeletionState } from '../lib/accountDeletion'
 import FinancialStatementModal from '../components/FinancialStatementModal'
 import SettingsAccountSection from '../components/settings/SettingsAccountSection'
@@ -262,20 +262,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
   const [activeCategory, setActiveCategory] = useState('all')
   const [donationMsg, setDonationMsg] = useState({ text: '', ok: false })
   const [legalMsg, setLegalMsg] = useState({ text: '', ok: false })
-  const feedbackOverlayRef = useRef(null)
 
-  useEffect(() => {
-    if (feedbackModal) {
-      const prevBodyOverflow = document.body.style.overflow
-      const prevHtmlOverflow = document.documentElement.style.overflow
-      document.body.style.overflow = 'hidden'
-      document.documentElement.style.overflow = 'hidden'
-      return () => {
-        document.body.style.overflow = prevBodyOverflow
-        document.documentElement.style.overflow = prevHtmlOverflow
-      }
-    }
-  }, [feedbackModal])
 
   useEffect(() => {
     if (profile && Object.keys(profile).length > 0) {
@@ -492,7 +479,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
     if (!canEditSettings()) return
     if (!beginBackupOperation()) return
     try {
-      const snapshot = await fsReadBackupSnapshot(user.uid)
+      const snapshot = await withOfflineQueueBackupAction(user.uid, () => fsReadBackupSnapshot(user.uid))
       const payload = generateCleanJSONBackup(snapshot.data, snapshot.profile)
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
@@ -509,7 +496,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
         title: 'Backup failed',
         message: invalidRecords
           ? `${error.message} Existing records were not changed. Review the indicated records; you can use CSV export for review.`
-          : 'Could not read a complete backup from the server. Check your connection and try again.',
+          : error?.code?.startsWith('offline/') ? error.message : 'Could not read a complete backup from the server. Check your connection and try again.',
         tone: 'error',
       })
     } finally {
@@ -571,7 +558,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
       if (!confirmed || !canEditSettings()) return
 
       setRestoreMsg({ text: '', ok: false })
-      await fsRestoreBackup(user.uid, backup, mode)
+      await withOfflineQueueBackupAction(user.uid, () => fsRestoreBackup(user.uid, backup, mode))
       setRestoreMsg({
         text: mode === 'replace'
           ? 'Backup restored. Included data was replaced; omitted data was preserved.'
@@ -585,7 +572,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
       setRestoreMsg({
         text: incomplete
           ? 'Restore failed and rollback was incomplete. Export and review your current data before uploading a backup again.'
-          : 'Restore failed. Check your connection and try again.',
+          : error?.code?.startsWith('offline/') ? error.message : 'Restore failed. Check your connection and try again.',
         ok: false,
       })
     } finally {
@@ -880,15 +867,17 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
         )}
       </div>
 
-      {feedbackModal && typeof document !== 'undefined' && createPortal(
-        <div ref={feedbackOverlayRef} className={settStyles.feedbackOverlay} onClick={event => { if (event.target === event.currentTarget) setFeedbackModal(null) }}>
-          <div className={settStyles.feedbackModal}>
+      {feedbackModal && (
+        <ModalShell onClose={() => { if (!feedbackSending) setFeedbackModal(null) }}
+          closeOnEscape={!feedbackSending} closeOnBackdrop={!feedbackSending}
+          ariaLabel={FEEDBACK_PRESETS[feedbackModal].title}
+          overlayClassName={settStyles.feedbackOverlay} className={settStyles.feedbackModal}>
             <div className={settStyles.feedbackHeader}>
               <div>
                 <div className={settStyles.feedbackTitle}>{FEEDBACK_PRESETS[feedbackModal].title}</div>
                 <div className={settStyles.feedbackPrompt}>{FEEDBACK_PRESETS[feedbackModal].prompt}</div>
               </div>
-              <button className={settStyles.feedbackClose} onClick={() => setFeedbackModal(null)}>✕</button>
+              <button type="button" className={settStyles.feedbackClose} disabled={feedbackSending} onClick={() => setFeedbackModal(null)} aria-label="Close feedback">✕</button>
             </div>
 
             {feedbackModal === 'rating' && (
@@ -896,7 +885,7 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
                 {[1, 2, 3, 4, 5].map(value => (
                   <button
                     key={value}
-                    className={`${settStyles.starBtn} ${feedbackForm.rating >= value ? settStyles.starBtnActive : ''}`}
+                    className={`${settStyles.starBtn} ${feedbackForm.rating >= value ? settStyles.starBtnActive : ''}`} aria-label={`${value} out of 5 stars`} aria-pressed={feedbackForm.rating === value}
                     onClick={() => setFeedbackForm(current => ({ ...current, rating: value }))}
                   >
                     ★
@@ -906,8 +895,9 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
             )}
 
             <div className={styles.formGroup} style={{ marginBottom: 12 }}>
-              <label>{feedbackModal === 'bug' ? 'What happened?' : feedbackModal === 'testimonial' ? 'Your testimonial' : 'Message'}</label>
+              <label htmlFor="feedback-message">{feedbackModal === 'bug' ? 'What happened?' : feedbackModal === 'testimonial' ? 'Your testimonial' : 'Message'}</label>
               <textarea
+                id="feedback-message"
                 className={settStyles.feedbackTextarea}
                 rows="5"
                 maxLength={2000}
@@ -929,14 +919,12 @@ export default function Settings({ user, data, profile, symbol, privacyMode = fa
             )}
 
             <div className={settStyles.feedbackActions}>
-              <button className={settStyles.feedbackCancel} onClick={() => setFeedbackModal(null)}>Cancel</button>
+              <button type="button" className={settStyles.feedbackCancel} disabled={feedbackSending} onClick={() => setFeedbackModal(null)}>Cancel</button>
               <button className={styles.btnAdd} style={{ flex: 1 }} onClick={submitFeedback} disabled={feedbackSending}>
                 {feedbackSending ? 'Sending...' : 'Submit'}
               </button>
             </div>
-          </div>
-        </div>,
-        document.body
+        </ModalShell>
       )}
 
       {showStatementModal && (
