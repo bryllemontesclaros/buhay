@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef } from 'react'
+import { useId, useRef } from 'react'
+import { useManagedModal } from '../lib/modalStack.jsx'
 import { createPortal } from 'react-dom'
 import { isTransactionPaid } from '../lib/finance'
 import { displayValue, fmt, formatDisplayDate, maskMoney } from '../lib/utils'
@@ -43,21 +44,7 @@ export default function DetailsModal({
   const panelRef = useRef(null)
   const titleId = useId()
 
-  useEffect(() => {
-    if (!open) return
-    const panel = panelRef.current
-    if (!panel) return
-
-    // Always start at the top so "blank sheet until scroll" never happens.
-    panel.scrollTop = 0
-
-    // Minimal focus management so mobile Safari doesn’t keep focus on the trigger button.
-    try {
-      panel.focus({ preventScroll: true })
-    } catch {
-      panel.focus()
-    }
-  }, [open])
+  useManagedModal({ open, panelRef, onClose })
 
   if (!open) return null
 
@@ -78,9 +65,6 @@ export default function DetailsModal({
         aria-labelledby={title ? titleId : undefined}
         aria-label={title ? undefined : 'Details'}
         onClick={event => event.stopPropagation()}
-        onKeyDown={event => {
-          if (event.key === 'Escape') onClose?.()
-        }}
       >
         <div className={styles.header}>
           <div className={styles.headerCopy}>

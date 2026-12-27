@@ -1,7 +1,5 @@
 User-agent: *
 Allow: /
-Disallow: /app
-Disallow: /login
-Disallow: /signup
 
+# Account shells use a noindex response header; authentication protects account records.
 Sitemap: https://buhay-app.vercel.app/sitemap.xml

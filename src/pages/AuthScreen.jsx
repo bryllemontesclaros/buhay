@@ -10,7 +10,7 @@ import {
   updateProfile,
 } from 'firebase/auth'
 import RouteMeta from '../components/RouteMeta'
-import { auth, sendVerificationEmailSafe } from '../lib/firebase'
+import { auth, sendVerificationEmailSafe } from '../lib/firebaseAuth'
 import styles from './AuthScreen.module.css'
 import BrandLogo from '../components/BrandLogo'
 
@@ -30,9 +30,9 @@ const REMEMBERED_EMAIL_MODE_KEY = 'buhay_remembered_email_enabled'
 const AUTH_FLASH_KEY = 'buhay_auth_flash'
 
 const STORY_POINTS = [
-  { label: '30-Day Cashflow', title: 'Predict every balance dip', text: 'Know your exact liquidity before bills arrive.' },
-  { label: 'Multi-Account Radar', title: 'Unified liquidity and net worth', text: 'Cash, bank, GCash, Maya, and crypto in one view.' },
-  { label: 'Smart Commitments', title: 'Fixed bills and safe daily spend', text: 'Paced budget limits without overdrafts.' },
+  { label: '30-day forecast', title: 'Plan for upcoming bills', text: 'Estimate your closing balance from recorded and scheduled entries.' },
+  { label: 'Account tracking', title: 'Keep your balances together', text: 'Manually track cash, bank, GCash, Maya and crypto holdings.' },
+  { label: 'Bills & budgets', title: 'Set money aside for what’s next', text: 'Plan recurring bills and spending limits; your actual balance may differ.' },
 ]
 
 function safeGet(key, fallback = '') {
@@ -148,15 +148,15 @@ export default function AuthScreen() {
   const authSubtitle = showForgot
     ? 'Enter your email address and we will send you a link to reset your password.'
     : tab === 'register'
-      ? 'Start with a clean financial slate. Set your baseline in under 60 seconds.'
+      ? 'Create an account, then add the starting balances you want to track.'
       : 'Sign in to access your cashflow forecast, accounts, and bill schedules.'
 
   return (
     <div className={styles.screen}>
       <RouteMeta
         title="Log in or create your account — Buhay"
-        description="Access Buhay to track cashflow runway, multi-account liquidity, recurring bills, budgets, and net worth."
-        path="/login"
+        description="Sign in to Buhay to record money activity, track bills and plan estimated cashflow."
+        path={location.pathname === '/signup' ? '/signup' : '/login'}
         robots="noindex, nofollow"
       />
       <div className={styles.shell}>
@@ -166,9 +166,9 @@ export default function AuthScreen() {
               <BrandLogo to="/" />
             </div>
             <p className={styles.storyTagline}>Bawat araw, mas malinaw.</p>
-            <h1 className={styles.storyTitle}>Predict your cashflow. Control every peso.</h1>
+            <h1 className={styles.storyTitle}>See what’s ahead, one day at a time.</h1>
             <p className={styles.storyText}>
-              A calm, private personal finance cockpit that combines 30-day runway projection, multi-account liquidity tracking, envelope budgets, and automated bill scheduling.
+              A calendar-first finance tracker. Record what you have, plan income and bills, and review estimated balances. No bank connections or passwords needed.
             </p>
           </div>
 
@@ -184,8 +184,8 @@ export default function AuthScreen() {
 
           <ul className={styles.storyStrip}>
             <li>Zero bank passwords</li>
-            <li>100% private</li>
-            <li>30-day runway</li>
+            <li>Account-based access</li>
+            <li>Estimated balances</li>
           </ul>
         </aside>
 
@@ -311,8 +311,8 @@ export default function AuthScreen() {
 
           <ul className={styles.trustStrip}>
             <li>Zero bank credentials</li>
-            <li>Client-side privacy</li>
-            <li>1-click CSV export</li>
+            <li>Privacy display mode</li>
+            <li>CSV export</li>
           </ul>
         </div>
       </div>

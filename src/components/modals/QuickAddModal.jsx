@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import styles from '../../pages/AppShell.module.css'
 import QuickAdd from '../../pages/QuickAdd'
+import ModalShell from '../ui/ModalShell'
 import { canDismissTransactionComposer } from '../../lib/transactionComposerState'
 
 export function QuickAddModal({
@@ -12,7 +13,8 @@ export function QuickAddModal({
   data,
   symbol,
   quickAddDefaultDate,
-  handleQuickAddTypeChange
+  handleQuickAddTypeChange,
+  returnFocusRef
 }) {
   // The child and sheet chrome use the same synchronous lock. React's busy
   // state disables the close control, while the ref also covers batched clicks.
@@ -25,16 +27,17 @@ export function QuickAddModal({
   if (!quickAddSheet.open) return null
 
   return (
-    <>
-      <div className={styles.quickAddBackdrop} onClick={requestClose} aria-hidden="true" />
-      <div className={styles.quickAddLayer}>
-        <div
-          className={styles.quickAddSheet}
-          role="dialog"
-          aria-modal="true"
-          aria-busy={saving}
-          aria-label={quickAddDialogLabel}
-        >
+    <ModalShell
+      onClose={requestClose}
+      closeOnEscape={!saving}
+      closeOnBackdrop={!saving}
+      ariaLabel={quickAddDialogLabel}
+      ariaBusy={saving}
+      returnFocusRef={returnFocusRef}
+      overlayClassName={styles.quickAddLayer}
+      overlayStyle={{ pointerEvents: 'auto', background: 'var(--glass-3)' }}
+      className={styles.quickAddSheet}
+    >
           <div className={styles.quickAddHeader}>
             <div>
               <div className={styles.quickAddEyebrow}>Quick add</div>
@@ -59,8 +62,6 @@ export function QuickAddModal({
             onClose={requestClose}
             onSaved={closeQuickAdd}
           />
-        </div>
-      </div>
-    </>
+    </ModalShell>
   )
 }

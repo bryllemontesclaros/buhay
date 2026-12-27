@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import ModalShell from './ui/ModalShell'
+import { hasActiveManagedModal } from '../lib/modalStack.js'
 import styles from './AppFeedback.module.css'
 import { isCurrentAppFeedbackSession } from '../lib/appFeedback'
 
@@ -121,9 +123,8 @@ export default function AppFeedback({ sessionToken, recoveryOnly = false }) {
 
   useEffect(() => {
     function handleKeyDown(event) {
-      if (event.key !== 'Escape') return
-      if (confirmState) resolveConfirm(false)
-      else if (toast) dismissToast()
+      if (event.key !== 'Escape' || hasActiveManagedModal()) return
+      if (toast && !confirmState) dismissToast()
     }
 
     window.addEventListener('keydown', handleKeyDown)
@@ -197,15 +198,13 @@ export default function AppFeedback({ sessionToken, recoveryOnly = false }) {
       )}
 
       {confirmState && (
-        <div className={styles.confirmOverlay} role="presentation" onClick={() => resolveConfirm(false)}>
-          <div
-            className={`${styles.confirmSheet} ${styles[`tone${capitalizeTone(confirmState.tone)}`] || ''}`}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="buhay-confirm-title"
-            aria-describedby={confirmState.message ? 'buhay-confirm-message' : undefined}
-            onClick={event => event.stopPropagation()}
-          >
+        <ModalShell
+          onClose={() => resolveConfirm(false)}
+          titleId="buhay-confirm-title"
+          ariaDescribedBy={confirmState.message ? 'buhay-confirm-message' : undefined}
+          overlayClassName={styles.confirmOverlay}
+          className={`${styles.confirmSheet} ${styles[`tone${capitalizeTone(confirmState.tone)}`] || ''}`}
+        >
             <div className={styles.confirmHandle} aria-hidden="true" />
             <div className={styles.confirmBadge} aria-hidden="true">
               {confirmState.tone === 'danger' ? (
@@ -226,15 +225,14 @@ export default function AppFeedback({ sessionToken, recoveryOnly = false }) {
               <div className={styles.confirmMessage} id="buhay-confirm-message">{confirmState.message}</div>
             )}
             <div className={styles.confirmActions}>
-              <button type="button" className={styles.cancelBtn} onClick={() => resolveConfirm(false)}>
+              <button type="button" className={styles.cancelBtn} data-autofocus onClick={() => resolveConfirm(false)}>
                 {confirmState.cancelLabel}
               </button>
               <button type="button" className={styles.confirmBtn} onClick={() => resolveConfirm(true)}>
                 {confirmState.confirmLabel}
               </button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
     </>
   )

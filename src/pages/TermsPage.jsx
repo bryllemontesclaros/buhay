@@ -11,7 +11,7 @@ const SECTIONS = [
     title: 'Using Buhay',
     paragraphs: [
       'These Terms of Use govern your access to the Buhay website, applications, and services. By accessing or using Buhay, you agree to be bound by these Terms and our Privacy Policy.',
-      'Buhay is designed to help individuals track their daily cashflow, plan upcoming bills, monitor envelope budgets, and visualize multi-account net worth with total privacy.',
+      'Buhay is designed to help individuals track their daily cashflow, plan upcoming bills, monitor envelope budgets, and visualize multi-account net worth using manually recorded data.',
     ],
   },
   {
@@ -45,7 +45,7 @@ const SECTIONS = [
   {
     title: 'Third-party infrastructure',
     paragraphs: [
-      'Buhay utilizes trusted third-party infrastructure providers to deliver reliable, high-speed hosting and encrypted data persistence.',
+      'Buhay utilizes third-party infrastructure providers for hosting, authentication and cloud data persistence.',
     ],
     bullets: [
       'Google Firebase for authentication and database management.',
@@ -56,15 +56,15 @@ const SECTIONS = [
     title: 'Service availability and product evolution',
     bullets: [
       'We continuously improve Buhay by adding new tools, enhancing algorithms, and optimizing performance.',
-      'While we strive for 99.9% uptime, services may occasionally experience temporary interruptions for maintenance, system updates, or infrastructure outages.',
+      'Services may occasionally experience temporary interruptions for maintenance, system updates, or infrastructure outages.',
       'We reserve the right to modify or update these Terms as the application evolves. Continued use following an update constitutes acceptance of the revised Terms.',
     ],
   },
   {
     title: 'Data exports, backups, and termination',
     bullets: [
-      'Buhay provides 1-click CSV spreadsheet exports and plain JSON backup downloads in the Settings page. Users are encouraged to maintain local backup copies of their records.',
-      'You may discontinue use of the service or permanently delete your account and all associated data at any time.',
+      'Buhay provides CSV spreadsheet exports and plain JSON backup downloads in the Settings page. Users are encouraged to maintain local backup copies of their records.',
+      'You may discontinue use of the service or use account deletion in Settings; consult the Privacy Policy for deletion and retention details.',
       'We reserve the right to suspend or terminate accounts that violate these Terms or engage in abusive, fraudulent behavior.',
     ],
   },

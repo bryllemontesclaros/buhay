@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, Fragment } from 'react'
+import { indexCalendarEvents, describeCalendarDay, compactCalendarAmount } from '../lib/calendarDisplay.js'
 import { DayTxRow } from '../components/ui/DayTxRow'
 import { TransactionComposer } from '../components/ui/TransactionComposer'
 import {
@@ -15,9 +16,10 @@ import {
   BUHAY_BALANCE_IMPACT,
   BUHAY_TRANSACTION_STATUS,
 } from '../lib/finance'
-import { fsAddTransaction, fsClearDailyBalanceOverrideAudited, fsClearMonthStartBalance, fsDeleteTransaction, fsDeleteTransfer, fsSetDailyBalanceOverrideAudited, fsSetTransactionPaymentStatus, fsUpdate, fsUpdateTransaction, fsTransferAccounts } from '../lib/firestore'
+import { fsAddTransaction, fsClearDailyBalanceOverrideAudited, fsClearMonthStartBalance, fsDeleteTransaction, fsDeleteTransfer, fsSetDailyBalanceOverrideAudited, fsSetTransactionPaymentStatus, fsUpdate, fsUpdateTransaction, fsTransferAccounts, fsUpdateSavingsGoal } from '../lib/firestore'
 import { applyBalanceOverridesToForecast, getTransactionImpact } from '../lib/forecast'
 import { createAccountFeedback } from '../lib/appFeedback'
+import { calendarDecisionPresentation } from '../lib/calendarDecisionPresentation'
 import {
   formatRecurringDateLabel,
   getRecurringActionKey,
@@ -47,6 +49,7 @@ import calStyles from './Calendar.module.css'
 import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
 import ModalShell from '../components/ui/ModalShell'
+import { useManagedModal, hasActiveManagedModal } from '../lib/modalStack.jsx'
 import { triggerHaptic, playHapticTick } from '../lib/gestures'
 import { createOfflineTransactionId } from '../lib/offlineQueue'
 import { initializeComposerAccountId, resolveComposerAccountId, composerAccountIsLinked, getComposerSubmitId, tryBeginTransactionSubmit, endTransactionSubmit, getComposerAccountError } from '../lib/transactionComposerState'
@@ -81,22 +84,6 @@ function formatFullCellBalance(value, symbol = '₱') {
   return `${sign}${symbol}${formatted}`
 }
 
-function formatCompactCellBalance(value) {
-  const numericValue = Number(value) || 0
-  const absoluteValue = Math.abs(numericValue)
-  const sign = numericValue < 0 ? '−' : ''
-
-  if (absoluteValue >= 1_000_000) {
-    return `${sign}${Math.round(absoluteValue / 1_000_000)}M`
-  }
-
-  if (absoluteValue >= 1_000) {
-    return `${sign}${Math.round(absoluteValue / 1_000)}k`
-  }
-
-  return `${sign}${Math.round(absoluteValue)}`
-}
-
 function getEmptyForm(type = 'income', defaultAccountId) {
   return { ...getDefaultTransactionDraft(type), accountId: defaultAccountId, paymentStatus: 'paid', billingCycle: 'auto' }
 }
@@ -110,26 +97,17 @@ function getLegacyMonthStartKeyForDate(dateKey, monthStartBalances = {}) {
   return Object.prototype.hasOwnProperty.call(monthStartBalances, candidate) ? candidate : ''
 }
 
-function buildDayAriaLabel({ ds, day, displayValue, hasIncome, hasExpense, hasManualBalance, isToday, isSelected, privacyMode, s }) {
-  const parts = [
-    `${day}, ${new Date(`${ds}T00:00:00`).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' })}`,
-  ]
-  if (privacyMode) parts.push('Balance hidden')
-  else parts.push(`Closing balance ${formatRoundedBalance(displayValue || 0, s)}`)
-  if (hasIncome) parts.push('has income')
-  if (hasExpense) parts.push('has expenses')
-  if (hasManualBalance) parts.push('has manual balance override')
-  if (isToday) parts.push('today')
-  if (isSelected) parts.push('selected')
-  return parts.join(', ')
-}
-
 function hasLoggedRecurringCycle(entries = [], tx = {}) {
   return isRecurringCycleSettled(entries, tx)
 }
 
 export default function Calendar({ user, data, profile = {}, symbol, privacyMode = false, onTogglePrivacy = () => {}, onSelectedDateChange, onPayBill }) {
   const { confirmApp, notifyApp } = createAccountFeedback(user?.uid)
+  const [debtPaymentDraft, setDebtPaymentDraft] = useState(null)
+  const [debtPaymentSaving, setDebtPaymentSaving] = useState(false)
+  const debtPaymentLock = useRef(false)
+  const debtPaymentAttempt = useRef(null)
+
   const s = symbol || '₱'
   const now = new Date()
   const currentYear = now.getFullYear()
@@ -162,6 +140,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   const [dayBalanceSaving, setDayBalanceSaving] = useState(false)
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false)
   const [calendarViewMode, setCalendarViewMode] = useState('cash')
+  const [calendarLayout, setCalendarLayout] = useState('grid')
   const [scheduleScope, setScheduleScope] = useState('upcoming')
   const [scheduleCategory, setScheduleCategory] = useState('all')
 
@@ -176,22 +155,14 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   const submitAttemptRef = useRef(null)
   const feedbackTimerRef = useRef(null)
   const selectedDayRef = useRef(null)
+  const selectedDayReturnFocusRef = useRef(null)
   const transactionModalRef = useRef(null)
   const recurringDateModalRef = useRef(null)
+  const transactionReturnFocusRef = useRef(null)
+  const recurringReturnFocusRef = useRef(null)
   const amountInputRef = useRef(null)
   const focusProxyRef = useRef(null)
   const dayBalanceInputRef = useRef(null)
-
-  useEffect(() => {
-    if (showModal) {
-      const timer = setTimeout(() => {
-        amountInputRef.current?.focus()
-      }, 50)
-      return () => clearTimeout(timer)
-    }
-  }, [showModal])
-
-  const overlayOpen = Boolean(selected || showModal || recurringDateTarget)
 
   const todayStr = today()
   const accountLookup = useMemo(
@@ -269,6 +240,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   const allIncome = useMemo(() => [...actualIncome, ...projectedIncome], [actualIncome, projectedIncome])
   const allExpenses = useMemo(() => [...actualExpenses, ...projectedExpenses], [actualExpenses, projectedExpenses])
   const allTransfers = useMemo(() => ledgerTransfers, [ledgerTransfers])
+  const dayEvents = useMemo(() => indexCalendarEvents(allIncome, allExpenses, allTransfers, normalizeDate), [allIncome, allExpenses, allTransfers])
 
   const monthSummaryTotals = useMemo(() => {
     const totalInc = (allIncome || []).reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0)
@@ -571,7 +543,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
         expenses: expenseList,
         balanceOverrides: effectiveBalanceOverrides,
       })
-      const cellTotalDebts = getBuhayTotalDebts(accountList, data?.debts, ds, incomeList, expenseList)
+      const cellTotalDebts = calendarViewMode === 'netWorth' ? getBuhayTotalDebts(accountList, data?.debts, ds, incomeList, expenseList) : 0
       const displayValue = calendarViewMode === 'netWorth'
         ? (baseValue + totalCryptoAssets - cellTotalDebts)
         : baseValue
@@ -783,7 +755,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
           expenses: expenseList,
           balanceOverrides: effectiveBalanceOverrides,
         })
-        const cellTotalDebts = getBuhayTotalDebts(accountList, data?.debts, ds, incomeList, expenseList)
+        const cellTotalDebts = calendarViewMode === 'netWorth' ? getBuhayTotalDebts(accountList, data?.debts, ds, incomeList, expenseList) : 0
         const dayBalance = calendarViewMode === 'netWorth'
           ? (baseValue + totalCryptoAssets - cellTotalDebts)
           : baseValue
@@ -901,14 +873,21 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
     if (showModal) closeTransactionEditor()
     if (editingDayBalance) closeDayBalanceEditor()
     setSelected(null)
+    if (!isMobile && selectedDayReturnFocusRef.current?.isConnected) selectedDayReturnFocusRef.current.focus({ preventScroll: true })
   }
 
   function getDayData(day) {
-    const ds = dateStr(day)
-    return {
-      income: allIncome.filter(tx => normalizeDate(tx.date) === ds),
-      expenses: allExpenses.filter(tx => normalizeDate(tx.date) === ds),
-      transfers: allTransfers.filter(tx => normalizeDate(tx.date) === ds),
+    return dayEvents.get(dateStr(day)) || { income: [], expenses: [], transfers: [] }
+  }
+
+  function openScheduledDay(ds, trigger) {
+    selectedDayReturnFocusRef.current = trigger || document.activeElement
+    playTick()
+    setSelected(ds)
+    if (!isMobile) {
+      requestAnimationFrame(() => {
+        document.getElementById('buhay-calendar')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+      })
     }
   }
 
@@ -916,6 +895,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
     if (submitLockRef.current) return
     submitAttemptRef.current = null
     playTick()
+    transactionReturnFocusRef.current = document.activeElement
     focusProxyRef.current?.focus({ preventScroll: true })
     const nextDraft = getEmptyForm(type, defaultAccountId)
     closeDayBalanceEditor()
@@ -968,7 +948,8 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
     }
   }
 
-  function handleDayCellClick(ds) {
+  function handleDayCellClick(ds, trigger) {
+    selectedDayReturnFocusRef.current = trigger || document.activeElement
     playTick()
     const now = Date.now()
     if (lastDayTapRef.current.ds === ds && now - lastDayTapRef.current.time < 300) {
@@ -1063,6 +1044,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
       || findPresetByLabel(nextType, tx.desc || '')
     const nextSubcat = sanitizeTransactionSubcategory(nextType, nextCat, tx.subcat || nextMatchedPreset?.subcat)
     const nextDesc = tx.desc || ''
+    transactionReturnFocusRef.current = document.activeElement
     focusProxyRef.current?.focus({ preventScroll: true })
     closeDayBalanceEditor()
     flushSync(() => {
@@ -1105,6 +1087,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
 
   function openRecurringDateEditor(tx) {
     if (!tx?._projected || !tx?._sourceId) return
+    recurringReturnFocusRef.current = document.activeElement
     setRecurringDateTarget(tx)
     setRecurringDateDraft(todayStr)
     setRecurringDateSaving(false)
@@ -1342,7 +1325,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
       return true
     } catch (error) {
       console.error(error)
-      notifyApp({ title: 'Delete failed', message: 'Could not delete this transfer. Try again.', tone: 'error' })
+      notifyApp({ title: 'Delete failed', message: error.message || 'Could not delete this transfer. Try again.', tone: 'error' })
       return false
     }
   }
@@ -1376,31 +1359,29 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   }
 
   function handleFastPayDebt(debt, amount, dateKey) {
-    if (!user?.uid || !debt?.accountId || !amount) {
-      notifyApp({ title: 'Cannot pay', message: 'Missing account or amount.', tone: 'warning' })
-      return
+    if (!user?.uid || !debt?.accountId || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+      notifyApp({ title: 'Cannot record payment', message: 'Missing account or valid amount.', tone: 'warning' }); return
     }
-    const defaultCash = (data.accounts || []).find(a => String(a.type || '').toLowerCase() === 'cash' || String(a.type || '').toLowerCase() === 'bank') || data.accounts?.[0]
-    if (!defaultCash) {
-      notifyApp({ title: 'No cash account', message: 'You need a cash or bank account to pay from.', tone: 'warning' })
-      return
-    }
-    playTick()
-    fsTransferAccounts(user.uid, {
-      amount: Number(amount),
-      fromAccountId: defaultCash._id,
-      toAccountId: debt.accountId,
-      date: dateKey,
-      desc: `Payment: ${debt.name}`
-    }, data.accounts).catch(e => console.error(e))
-    
-    notifyApp({
-      title: 'Payment Sent',
-      message: `${fmt(amount, symbol)} was transferred from ${defaultCash.name} to ${debt.name}.`,
-      tone: 'success'
-    })
+    if (debtPaymentLock.current) return
+    const candidates = (data.accounts || []).filter(a => a._id !== debt.accountId && a.type !== 'Credit Card')
+    if (!candidates.length) { notifyApp({ title: 'No payment account', message: 'Add a cash, bank, or e-wallet account first.', tone: 'warning' }); return }
+    setDebtPaymentDraft({ debt, amount: Number(amount), periodKey: dateKey, date: today(), fromAccountId: '' })
   }
-
+  async function commitFastPayDebt() {
+    if (debtPaymentLock.current || !debtPaymentDraft) return
+    const { debt,amount,date,fromAccountId } = debtPaymentDraft
+    const account = (data.accounts || []).find(a => a._id === fromAccountId && a._id !== debt.accountId && a.type !== 'Credit Card')
+    if (!account) { notifyApp({ title: 'Choose payment account', message: 'Select the account the money came from.', tone: 'warning' }); return }
+    const payload = { amount, fromAccountId, toAccountId: debt.accountId, date, desc: `Payment: ${debt.name}`, source: 'debt-payment', debtPayment: { debtId: debt.isSynthesized ? '' : debt._id, periodKey: debt.type === 'Credit Card' ? (debtPaymentDraft.periodKey || date) : (debtPaymentDraft.periodKey || date).slice(0,7) } }
+    if (!tryBeginTransactionSubmit(debtPaymentLock)) return
+    setDebtPaymentSaving(true)
+    try {
+      await fsTransferAccounts(user.uid,{...payload,operationId:getComposerSubmitId(debtPaymentAttempt,[user.uid,'debt-payment'],payload,createOfflineTransactionId)},data.accounts)
+      debtPaymentAttempt.current = null; setDebtPaymentDraft(null)
+      notifyApp({title:'Payment recorded',message:`Recorded ${fmt(amount,symbol)} from ${account.name} to ${debt.name}. Buhay does not send money.`,tone:'success'})
+    } catch (error) { notifyApp({title:'Payment not recorded',message:error.message || 'Could not save payment.',tone:'error'}) }
+    finally { endTransactionSubmit(debtPaymentLock); setDebtPaymentSaving(false) }
+  }
 
   async function handleLogProjected(tx) {
     playTick()
@@ -1644,11 +1625,11 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
       return
     }
     try {
-      await fsUpdate(user.uid, 'goals', goal._id, { current: next })
+      await fsUpdateSavingsGoal(user.uid, goal._id, { current: next }, goal.current)
       setEditGoalId(null)
       setGoalInput('')
     } catch {
-      notifyApp({ title: 'Save failed', message: 'Could not update your savings progress. Please try again.', tone: 'error' })
+      notifyApp({ title: 'Save failed', message: 'Could not update savings progress. Reopen the goal and review its latest balance.', tone: 'error' })
     }
   }
 
@@ -1710,6 +1691,14 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   const balanceFocusValue = calendarViewMode === 'netWorth'
     ? (baseFocusValue + totalCryptoAssets - focusTotalDebts)
     : baseFocusValue
+  const decision = calendarDecisionPresentation({
+    focusDate: balanceFocusDate,
+    minDate: lowestBalanceDip.minDate,
+    today: todayStr,
+    mode: calendarViewMode,
+    deadlines: upcomingMonthDeadlines,
+    privacyMode,
+  })
   const balanceRailMeta = selected
     ? 'Calendar close · includes forecast'
     : isCurrentMonthView
@@ -1860,36 +1849,12 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   }, [isCurrentModalCreditCard, currentModalAccount, editTx?.date, selected, todayStr, data?.debts])
 
 
-  useEffect(() => {
-    if (!showModal || !transactionModalRef.current) return undefined
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const frameId = window.requestAnimationFrame(() => {
-      // Always open at the top so it never looks blank until you scroll.
-      transactionModalRef.current.scrollTop = 0
-      transactionModalRef.current?.focus({ preventScroll: true })
-    })
-    return () => {
-      window.cancelAnimationFrame(frameId)
-      if (previousFocus?.isConnected && previousFocus !== document.body) {
-        previousFocus.focus({ preventScroll: true })
-      }
-    }
-  }, [showModal])
-
-  useEffect(() => {
-    if (!recurringDateTarget || !recurringDateModalRef.current) return undefined
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const frameId = window.requestAnimationFrame(() => {
-      recurringDateModalRef.current.scrollTop = 0
-      recurringDateModalRef.current?.focus({ preventScroll: true })
-    })
-    return () => {
-      window.cancelAnimationFrame(frameId)
-      if (previousFocus?.isConnected && previousFocus !== document.body) {
-        previousFocus.focus({ preventScroll: true })
-      }
-    }
-  }, [recurringDateTarget])
+  useManagedModal({ open: showModal, panelRef: transactionModalRef,
+    onClose: closeTransactionEditor, closeOnEscape: !formSaving,
+    returnFocusRef: transactionReturnFocusRef, initialFocusRef: amountInputRef })
+  useManagedModal({ open: !!recurringDateTarget, panelRef: recurringDateModalRef,
+    onClose: closeRecurringDateEditor, closeOnEscape: !recurringDateSaving,
+    returnFocusRef: recurringReturnFocusRef })
 
   useEffect(() => {
     if (!pendingComposerAction || selected !== pendingComposerAction.date) return undefined
@@ -1901,80 +1866,32 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
   }, [pendingComposerAction, selected])
 
   useEffect(() => {
-    if (!overlayOpen) return undefined
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previousOverflow
+    if (!selected || isMobile || showModal || recurringDateTarget) return
+    const panel = selectedDayRef.current
+    if (panel && !panel.contains(document.activeElement)) {
+      if (document.activeElement?.tagName !== 'BODY') selectedDayReturnFocusRef.current = document.activeElement
+      panel.focus({ preventScroll: true })
     }
-  }, [overlayOpen])
+  }, [selected, isMobile])
 
+  // Desktop selected-day panel is nonmodal; its Escape must not compete
+  // with a transaction editor, confirmation or mobile day sheet.
   useEffect(() => {
-    if (!selected && !showModal && !recurringDateTarget) return undefined
-    const handleKeyDownGlobal = event => {
-      if (event.key === 'Escape') {
-        if (recurringDateTarget) {
-          if (recurringDateSaving) return
-          closeRecurringDateEditor()
-          return
-        }
-        if (showModal) {
-          if (formSaving) return
-          closeTransactionEditor()
-          return
-        }
-        if (editingDayBalance) {
-          closeDayBalanceEditor()
-          return
-        }
-        closeSelectedDay()
-        return
-      }
-
-      if (event.key === 'Tab') {
-        let activeRef = null
-        if (recurringDateTarget) activeRef = recurringDateModalRef
-        else if (showModal) activeRef = transactionModalRef
-        else if (selected) activeRef = selectedDayRef
-
-        const container = activeRef?.current
-        if (!container) return
-
-        const focusables = container.querySelectorAll(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        )
-        if (focusables.length === 0) return
-
-        const activeFocusables = Array.from(focusables).filter(
-          el => !el.disabled && el.getAttribute('aria-hidden') !== 'true'
-        )
-        if (activeFocusables.length === 0) return
-
-        const first = activeFocusables[0]
-        const last = activeFocusables[activeFocusables.length - 1]
-
-        if (event.shiftKey) {
-          if (document.activeElement === first) {
-            last.focus()
-            event.preventDefault()
-          }
-        } else {
-          if (document.activeElement === last) {
-            first.focus()
-            event.preventDefault()
-          }
-        }
-      }
+    if (!selected) return
+    const key = event => {
+      if (event.key !== 'Escape' || hasActiveManagedModal()) return
+      if (editingDayBalance) closeDayBalanceEditor()
+      else closeSelectedDay()
     }
-    window.addEventListener('keydown', handleKeyDownGlobal)
-    return () => window.removeEventListener('keydown', handleKeyDownGlobal)
-  }, [selected, showModal, recurringDateTarget, recurringDateSaving, editingDayBalance, dayBalanceSaving, defaultAccountId, formSaving])
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [selected, editingDayBalance, dayBalanceSaving, recurringDateSaving, showModal])
 
   useEffect(() => {
     const handleGlobalKey = event => {
       const tag = document.activeElement?.tagName?.toLowerCase()
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return
-      if (showModal || recurringDateTarget || editingDayBalance) return
+      if (hasActiveManagedModal() || showModal || recurringDateTarget || editingDayBalance) return
 
       if (event.key === 't' || event.key === 'T') {
         event.preventDefault()
@@ -1991,9 +1908,8 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
       ref={selectedDayRef}
       tabIndex={-1}
       className={calStyles.dayPanel}
-      aria-labelledby="calendar-day-panel-title"
-      aria-modal="true"
-      role="dialog"
+      aria-labelledby={!isMobile && selected ? "calendar-day-panel-title" : undefined}
+      role={!isMobile && selected ? "region" : undefined}
       onClick={event => event.stopPropagation()}
     >
       {selected ? (
@@ -2472,13 +2388,13 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
           <div className={calStyles.outlookHeader}>
             <div className={calStyles.outlookKicker}>Month Outlook</div>
             <h3 id="calendar-day-panel-title" className={calStyles.outlookTitle}>{label}</h3>
-            <p className={calStyles.outlookSubtitle}>Predictive financial radar & cashflow overview.</p>
+            <p className={calStyles.outlookSubtitle}>Month-wide totals and dates to review. Future balances are estimates.</p>
           </div>
 
           <div className={calStyles.outlookRadarGrid}>
             <div className={calStyles.outlookRadarCard}>
               <span className={calStyles.outlookRadarLabel}>Current Debts</span>
-              <strong className={calStyles.outlookRadarValue} style={{ color: totalDebts > 0 ? 'var(--red)' : 'var(--text)' }}>
+              <strong className={calStyles.outlookRadarValue} style={{ color: !privacyMode && totalDebts > 0 ? 'var(--red)' : 'var(--text)' }}>
                 {balanceMoney(totalDebts)}
               </strong>
               <span className={calStyles.outlookRadarSub}>
@@ -2487,12 +2403,12 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
             </div>
 
             <div className={calStyles.outlookRadarCard}>
-              <span className={calStyles.outlookRadarLabel}>Peak Balance</span>
-              <strong className={calStyles.outlookRadarValue} style={{ color: 'var(--accent)' }}>
+              <span className={calStyles.outlookRadarLabel}>Highest {decision.metric.toLowerCase()}</span>
+              <strong className={calStyles.outlookRadarValue} style={{ color: privacyMode ? 'var(--text)' : 'var(--accent)' }}>
                 {balanceMoney(lowestBalanceDip.peakVal)}
               </strong>
               <span className={calStyles.outlookRadarSub}>
-                {lowestBalanceDip.peakDate ? formatBalanceDate(lowestBalanceDip.peakDate) : '—'}
+                {privacyMode ? 'Hidden' : lowestBalanceDip.peakDate ? formatBalanceDate(lowestBalanceDip.peakDate) : '—'}
               </span>
             </div>
           </div>
@@ -2500,16 +2416,16 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
           <div style={{ display: 'grid', gap: '8px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: 'var(--surface2)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
               <span style={{ fontSize: '12px', color: 'var(--text2)' }}>Total Income</span>
-              <strong style={{ fontSize: '13px', color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}>+{money(monthSummaryTotals.totalInc)}</strong>
+              <strong style={{ fontSize: '13px', color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}>{privacyMode ? 'Hidden' : '+' + money(monthSummaryTotals.totalInc)}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: 'var(--surface2)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
               <span style={{ fontSize: '12px', color: 'var(--text2)' }}>Total Expenses</span>
-              <strong style={{ fontSize: '13px', color: 'var(--red)', fontFamily: 'var(--font-mono)' }}>−{money(monthSummaryTotals.totalExp)}</strong>
+              <strong style={{ fontSize: '13px', color: 'var(--red)', fontFamily: 'var(--font-mono)' }}>{privacyMode ? 'Hidden' : '−' + money(monthSummaryTotals.totalExp)}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: 'var(--surface2)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
               <span style={{ fontSize: '12px', color: 'var(--text2)' }}>Net Cashflow</span>
-              <strong style={{ fontSize: '13px', color: monthSummaryTotals.net >= 0 ? 'var(--accent)' : 'var(--red)', fontFamily: 'var(--font-mono)' }}>
-                {monthSummaryTotals.net >= 0 ? '+' : ''}{money(monthSummaryTotals.net)}
+              <strong style={{ fontSize: '13px', color: privacyMode ? 'var(--text)' : monthSummaryTotals.net >= 0 ? 'var(--accent)' : 'var(--red)', fontFamily: 'var(--font-mono)' }}>
+                {privacyMode ? balanceMoney(monthSummaryTotals.net) : (monthSummaryTotals.net >= 0 ? '+' : '') + money(monthSummaryTotals.net)}
               </strong>
             </div>
           </div>
@@ -2517,7 +2433,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
           {upcomingMonthDeadlines.length > 0 && (
             <div className={calStyles.outlookDeadlinesSection}>
               <div className={calStyles.outlookDeadlinesHeader}>
-                <span className={calStyles.outlookDeadlinesLabel}>Upcoming Deadlines</span>
+                <span className={calStyles.outlookDeadlinesLabel}>Bill and debt dates this month</span>
                 <span className={calStyles.outlookDeadlinesCount}>{upcomingMonthDeadlines.length}</span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -2532,7 +2448,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                       </div>
                     </div>
                     <div className={calStyles.outlookDeadlineRight}>
-                      <span className={calStyles.outlookDeadlineAmount}>−{fmt(item.amount, s)}</span>
+                      <span className={calStyles.outlookDeadlineAmount}>{privacyMode ? 'Hidden' : item.type === 'bill' ? '−' + fmt(item.amount, s) : 'Debt balance: ' + fmt(item.amount, s)}</span>
                       {item.type === 'bill' && onPayBill ? (
                         <button
                           type="button"
@@ -2613,42 +2529,62 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
               <button 
                 type="button"
                 className={`${calStyles.viewToggleBtn} ${calendarViewMode === 'cash' ? calStyles.viewToggleActive : ''}`}
+                aria-pressed={calendarViewMode === 'cash'}
                 onClick={() => setCalendarViewMode('cash')}
               >Cash</button>
               <button 
                 type="button"
                 className={`${calStyles.viewToggleBtn} ${calendarViewMode === 'netWorth' ? calStyles.viewToggleActive : ''}`}
+                aria-pressed={calendarViewMode === 'netWorth'}
                 onClick={() => setCalendarViewMode('netWorth')}
               >Net Worth</button>
             </div>
           </div>
 
-          <div className={calStyles.calHeaderBottom}>
-            <div className={calStyles.monthLowestChip} title={`Total current debts: ${balanceMoney(totalDebts)}`}>
-              <span className={calStyles.monthLowestLabel}>Current Debts</span>
-              <strong className={totalDebts > 0 ? calStyles.monthLowestNegative : calStyles.monthLowestNormal}>
-                {balanceMoney(totalDebts)}
-              </strong>
+          <section className={calStyles.cashDecisionStrip} aria-label="Calendar balance overview">
+            <div className={calStyles.cashDecisionPrimary}>
+              <span className={calStyles.cashDecisionLabel}>{decision.metric} · {decision.focusStatus}</span>
+              <strong className={calStyles.cashDecisionValue}>{balanceMoney(balanceFocusValue)}</strong>
+              <span className={calStyles.cashDecisionDetail}>{formatBalanceDate(balanceFocusDate)}{balanceFocusDate > todayStr ? ' · Includes scheduled entries' : ''}</span>
             </div>
+            <div className={calStyles.cashDecisionSecondary}>
+              <span className={calStyles.cashDecisionLabel}>Month low · {decision.metric.toLowerCase()}</span>
+              <strong className={`${calStyles.cashDecisionSmallValue} ${!privacyMode && lowestBalanceDip.minVal < 0 ? calStyles.cashDecisionDanger : ''}`}>
+                {balanceMoney(lowestBalanceDip.minVal)}
+              </strong>
+              <span className={calStyles.cashDecisionDetail}>
+                {privacyMode ? 'Hidden' : decision.minimumDate ? `${formatBalanceDate(decision.minimumDate)} · ${decision.minimumStatus}` : 'No date'}
+              </span>
+            </div>
+            <div className={calStyles.cashDecisionSecondary}>
+              <span className={calStyles.cashDecisionLabel}>Next bill or debt date</span>
+              <strong className={calStyles.cashDecisionSmallValue}>
+                {privacyMode ? 'Hidden' : decision.nextDeadline ? formatBalanceDate(decision.nextDeadline.date) : 'None upcoming'}
+              </strong>
+              <span className={calStyles.cashDecisionDetail}>
+                {privacyMode ? 'Hidden' : decision.nextDeadline ? decision.nextDeadline.name : 'In shown month'}
+              </span>
+            </div>
+          </section>
 
-            <div className={calStyles.monthNetChip} title="Net Cashflow for this month">
-              <span className={calStyles.monthNetLabel}>Net Cashflow</span>
-              <strong className={monthSummaryTotals.net >= 0 ? calStyles.monthNetPositive : calStyles.monthNetNegative}>
-                {monthSummaryTotals.net >= 0 ? '+' : '−'}{balanceMoney(Math.abs(monthSummaryTotals.net))}
-              </strong>
-            </div>
-          </div>
         </div>
 
         <div className={calStyles.monthBoard}>
           <div className={calStyles.calendarMain}>
-          <div className={calStyles.dayNames}>
+          <div className={calStyles.calendarLayoutBar}>
+            <div className={calStyles.calendarLayouts} role="group" aria-label="Calendar layout">
+              <button type="button" aria-pressed={calendarLayout === 'grid'} onClick={() => setCalendarLayout('grid')}>Month grid</button>
+              <button type="button" aria-pressed={calendarLayout === 'agenda'} onClick={() => setCalendarLayout('agenda')}>Day list</button>
+            </div>
+            <span className={calStyles.calendarLayoutHint}>Select a day to view details</span>
+          </div>
+          <div className={calStyles.dayNames} hidden={calendarLayout === 'agenda'}>
             {['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'].map((day, index) => <div key={index} className={calStyles.dayName}>{day}</div>)}
           </div>
 
           <div
             key={`${year}-${month}`}
-            className={`${calStyles.grid} ${calStyles.gridAnimated}`}
+            className={`${calStyles.grid} ${calStyles.gridAnimated} ${calendarLayout === 'agenda' ? calStyles.agendaGrid : ''}`}
             aria-label={`${label} calendar`}
             onTouchStart={handleGridTouchStart}
             onTouchEnd={handleGridTouchEnd}
@@ -2678,21 +2614,22 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                 expenses: expenseList,
                 balanceOverrides: effectiveBalanceOverrides,
               })
-              const cellTotalDebts = getBuhayTotalDebts(accountList, data?.debts, ds, incomeList, expenseList)
+              const cellTotalDebts = calendarViewMode === 'netWorth' ? getBuhayTotalDebts(accountList, data?.debts, ds, incomeList, expenseList) : 0
               const displayValue = calendarViewMode === 'netWorth' ? (baseValue + totalCryptoAssets - cellTotalDebts) : baseValue
-              const dayAriaLabel = buildDayAriaLabel({ ds, day, displayValue, hasIncome, hasExpense, hasManualBalance, isToday, isSelected, privacyMode, s })
+
               
               const dayDueDebts = dueDebtsByDateKey[ds] || []
               const dayStatementDebts = statementDebtsByDateKey[ds] || []
               const hasUnpaidBill = (unpaidBillsByDateKey[ds] || []).length > 0
-              const isDangerDay = displayValue < 0
-              const isLowestDip = ds === lowestBalanceDip.minDate && !isDangerDay
+              const dayAriaLabel = describeCalendarDay({ ds, balanceLabel: privacyMode ? 'Balance hidden' : `${calendarViewMode === 'netWorth' ? 'Estimated net worth' : ds >= todayStr ? 'Estimated closing balance' : 'Closing balance'} ${formatRoundedBalance(displayValue, s)}`, hasIncome, hasExpense, hasTransfer, hasUnpaidBill, hasDebtDue: dayDueDebts.length > 0, hasStatement: dayStatementDebts.length > 0, hasManualBalance, isToday, isSelected })
+              const isDangerDay = !privacyMode && displayValue < 0
+              const isLowestDip = !privacyMode && ds === lowestBalanceDip.minDate && !isDangerDay
               return (
                 <button
                   type="button"
                   key={day}
                   className={`${calStyles.cell} ${isToday ? calStyles.today : ''} ${isSelected ? calStyles.selectedCell : ''} ${isDangerDay ? calStyles.cellDanger : ''} ${isLowestDip ? calStyles.cellLowestDip : ''}`}
-                  onClick={() => handleDayCellClick(ds)}
+                  onClick={event => handleDayCellClick(ds, event.currentTarget)}
                   aria-pressed={isSelected}
                   aria-label={dayAriaLabel}
                 >
@@ -2704,8 +2641,8 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                       <div 
                         key={debt._id} 
                         className={calStyles.debtDueAlert} 
-                        style={{ background: debt.color || 'var(--amber)', boxShadow: `0 0 6px ${debt.color || 'var(--amber)'}` }} 
-                        title={`Payment due: ${debt.name}`} 
+                        style={{ background: debt.color || 'var(--amber)' }}
+                        title={privacyMode ? 'Payment due' : `Payment due: ${debt.name}`}
                       />
                     ))}
                     {dayStatementDebts.map(debt => (
@@ -2713,7 +2650,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                         key={debt._id} 
                         className={calStyles.debtStatementAlert} 
                         style={{ color: debt.color || 'var(--text3)' }} 
-                        title={`Statement closes: ${debt.name}`} 
+                        title={privacyMode ? 'Statement closes' : `Statement closes: ${debt.name}`}
                         viewBox="0 0 24 24" 
                         fill="none" 
                         stroke="currentColor" 
@@ -2728,6 +2665,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
 
                   <div className={calStyles.cellTop}>
                     <span className={`${calStyles.dateNum} ${isToday ? calStyles.todayDateBadge : ''}`}>{day}</span>
+                    {calendarLayout === 'agenda' && <span className={calStyles.agendaWeekday}>{new Date(`${ds}T00:00:00`).toLocaleDateString('en-PH', { weekday: 'short' })}</span>}
                     {hasManualBalance && <div className={calStyles.manualBalancePin} title="Manual balance override" />}
                   </div>
 
@@ -2741,13 +2679,13 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                     <div className={calStyles.activityDotsSpacer} />
                   )}
 
+                  {calendarLayout === 'agenda' && <span className={calStyles.agendaEvents}>{[hasIncome && 'Income', hasExpense && 'Expense', hasTransfer && 'Transfer', hasUnpaidBill && 'Unpaid bill', dayDueDebts.length > 0 && 'Debt due', dayStatementDebts.length > 0 && 'Statement', privacyMode && 'Balance hidden'].filter(Boolean).join(' · ') || 'No events'}</span>}
                   {!privacyMode && forecastMap[ds] && (
                     <div
                       className={calStyles.cellBalance}
                       title={formatRoundedBalance(displayValue, s)}
                     >
-                      <span className={calStyles.balanceCurrency}>{s}</span>
-                      {formatCompactCellBalance(displayValue)}
+                      {calendarLayout === 'agenda' ? formatRoundedBalance(displayValue, s) : <><span className={calStyles.balanceCurrency}>{s}</span>{compactCalendarAmount(displayValue)}</>}
                     </div>
                   )}
                 </button>
@@ -2758,6 +2696,9 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                 <div className={calStyles.dateNum}>{index + 1}</div>
               </div>
             ))}
+          </div>
+          <div className={calStyles.calendarEventLegend} aria-label="Calendar activity legend">
+            <span><i className={calStyles.activityDotInc} />Income</span><span><i className={calStyles.activityDotExp} />Expense</span><span><i className={calStyles.activityDotTrsf} />Transfer</span><span><i className={calStyles.cellDueBadge} aria-hidden="true" />Unpaid bill</span><span><i className={calStyles.debtDueAlert} aria-hidden="true" />Debt due</span><span>▤ Statement</span>
           </div>
           </div>
           {!isMobile && renderedDayPanel}
@@ -2770,6 +2711,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
             overlayClassName={calStyles.daySheetOverlay}
             className={calStyles.daySheet}
             ariaLabel="Selected day details"
+            returnFocusRef={selectedDayReturnFocusRef}
           >
             {renderedDayPanel}
           </ModalShell>
@@ -2891,32 +2833,21 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
           <div className={calStyles.scheduleTimeline}>
             {monthScheduleFeed.days.map(group => (
               <div key={group.dateKey} className={calStyles.scheduleDateGroup}>
-                <div
-                  className={calStyles.scheduleDateGroupHeader}
-                  onClick={() => {
-                    playTick()
-                    setSelected(group.dateKey)
-                    const el = document.getElementById('buhay-calendar')
-                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  }}
-                  title="Click to focus this day on the calendar"
-                  role="button"
-                  tabIndex={0}
-                >
-                  <div className={calStyles.dateGroupLeft}>
+                <button type="button" className={calStyles.scheduleDateGroupHeader} onClick={event => openScheduledDay(group.dateKey, event.currentTarget)} aria-label={`View ${group.dayLabel}, forecasted balance ${privacyMode ? 'hidden' : balanceMoney(group.dayBalance)}`}>
+                  <span className={calStyles.dateGroupLeft}>
                     <span className={`${calStyles.dateGroupBadge} ${group.isToday ? calStyles.dateGroupBadgeToday : ''}`}>
                       {group.dayLabel}
                     </span>
                     {group.isToday && <span className={calStyles.todayPill}>Today</span>}
-                  </div>
+                  </span>
 
-                  <div className={calStyles.dateGroupRight}>
+                  <span className={calStyles.dateGroupRight}>
                     <span className={calStyles.forecastedBalanceLabel}>
                       Forecasted Balance:
                     </span>
                     <strong
                       className={`${calStyles.forecastedBalanceVal} ${
-                        group.dayBalance < 0
+                        privacyMode ? '' : group.dayBalance < 0
                           ? calStyles.balanceNegative
                           : group.dayBalance < 2000
                             ? calStyles.balanceWarning
@@ -2925,8 +2856,8 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                     >
                       {balanceMoney(group.dayBalance)}
                     </strong>
-                  </div>
-                </div>
+                  </span>
+                </button>
 
                 <div className={calStyles.scheduleItemList}>
                   {group.entries.map(item => (
@@ -2935,17 +2866,9 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                       className={`${calStyles.scheduleItemCard} ${
                         item.isPaid ? calStyles.itemCardPaid : ''
                       } ${item.type === 'income' ? calStyles.itemCardIncome : ''}`}
-                      onClick={() => {
-                        playTick()
-                        setSelected(item.dateKey)
-                        const el = document.getElementById('buhay-calendar')
-                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                      }}
-                      role="button"
-                      tabIndex={0}
                     >
-                      <div className={calStyles.itemCardMain}>
-                        <div
+                      <button type="button" className={calStyles.itemCardMain} onClick={event => openScheduledDay(item.dateKey, event.currentTarget)} aria-label={`View ${item.title} on ${item.dateKey}, ${item.badgeText}, ${privacyMode ? 'amount hidden' : fmt(item.amount, s)}`}>
+                        <span
                           className={calStyles.itemIconBox}
                           style={{
                             background:
@@ -2971,10 +2894,10 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                           }}
                         >
                           {item.icon}
-                        </div>
+                        </span>
 
-                        <div className={calStyles.itemContent}>
-                          <div className={calStyles.itemTitleRow}>
+                        <span className={calStyles.itemContent}>
+                          <span className={calStyles.itemTitleRow}>
                             <span className={calStyles.itemTitle}>{item.title}</span>
                             <span
                               className={`${calStyles.itemBadge} ${
@@ -2989,12 +2912,12 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                             >
                               {item.badgeText}
                             </span>
-                          </div>
-                          <div className={calStyles.itemSubRow}>
+                          </span>
+                          <span className={calStyles.itemSubRow}>
                             <span>{item.sub}</span>
-                          </div>
-                        </div>
-                      </div>
+                          </span>
+                        </span>
+                      </button>
 
                       <div className={calStyles.itemCardTrailing}>
                         <div
@@ -3017,7 +2940,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                             {item.type === 'bill' && !item.isPaid && onPayBill && (
                               <button
                                 type="button"
-                                className={calStyles.btnQuickAction}
+                                className={calStyles.btnQuickAction} aria-label={`Pay ${item.title}`}
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   onPayBill(item.billId)
@@ -3030,7 +2953,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                             {item.type === 'debt-due' && !item.isPaid && item.debt?.accountId && (
                               <button
                                 type="button"
-                                className={calStyles.btnQuickAction}
+                                className={calStyles.btnQuickAction} aria-label={`Pay ${item.title}`}
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   handleFastPayDebt(item.debt, item.amount, item.dateKey)
@@ -3043,7 +2966,7 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
                             {(item.type === 'income' || item.type === 'expense') && item.isProjected && (
                               <button
                                 type="button"
-                                className={calStyles.btnQuickActionSettle}
+                                className={calStyles.btnQuickActionSettle} aria-label={`Settle ${item.title}`}
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   handleSettleProjectedNow(item.tx)
@@ -3102,8 +3025,9 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
               </div>
 
               <div className={styles.formGroup}>
-                <label>Real {recurringDateTarget.type === 'income' ? 'received' : 'payment'} date</label>
+                <label htmlFor="recurring-actual-date">Real {recurringDateTarget.type === 'income' ? 'received' : 'payment'} date</label>
                 <input
+                  id="recurring-actual-date"
                   type="date"
                   value={recurringDateDraft}
                   onChange={event => setRecurringDateDraft(event.target.value)}
@@ -3131,6 +3055,24 @@ export default function Calendar({ user, data, profile = {}, symbol, privacyMode
           document.body,
         )
         : null}
+
+      <ModalShell isOpen={Boolean(debtPaymentDraft)} onClose={() => { if (!debtPaymentLock.current) setDebtPaymentDraft(null) }} ariaLabel="Review debt payment" overlayClassName={calStyles.modalOverlay} className={calStyles.modal} closeOnEscape={!debtPaymentSaving} closeOnBackdrop={!debtPaymentSaving}>
+        {debtPaymentDraft && <>
+          <h2>Record payment to {debtPaymentDraft.debt.name}</h2>
+          <p>{privacyMode ? 'Amount hidden' : fmt(debtPaymentDraft.amount, s)} on {formatDisplayDate(debtPaymentDraft.date)}. This records a transfer in Buhay; no money is sent.</p>
+          <div className={styles.formGroup}>
+            <label htmlFor="calendar-debt-pay-account">Pay from account</label>
+            <select id="calendar-debt-pay-account" value={debtPaymentDraft.fromAccountId} disabled={debtPaymentSaving} onChange={e => setDebtPaymentDraft(prev => ({ ...prev, fromAccountId: e.target.value }))}>
+              <option value="">Choose account</option>
+              {(data.accounts || []).filter(a => a._id !== debtPaymentDraft.debt.accountId && a.type !== 'Credit Card').map(a => <option value={a._id} key={a._id}>{a.name}</option>)}
+            </select>
+          </div>
+          <div className={styles.formRow}>
+            <Button variant="ghost" disabled={debtPaymentSaving} onClick={() => setDebtPaymentDraft(null)}>Cancel</Button>
+            <Button variant="primary" disabled={debtPaymentSaving || !debtPaymentDraft.fromAccountId} onClick={commitFastPayDebt}>{debtPaymentSaving ? 'Recording…' : 'Record payment'}</Button>
+          </div>
+        </>}
+      </ModalShell>
 
       <TransactionComposer
         showModal={showModal}

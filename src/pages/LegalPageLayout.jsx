@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom'
 import RouteMeta from '../components/RouteMeta'
-import { auth } from '../lib/firebase'
+import { auth } from '../lib/firebaseAuth'
 import {
   LEGAL_CONTACT_EMAIL,
   LEGAL_CONTACT_HREF,

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createOfflineTransactionId } from '../lib/offlineQueue'
+import { getComposerSubmitId, tryBeginTransactionSubmit, endTransactionSubmit } from '../lib/transactionComposerState'
 import ModalShell from '../components/ui/ModalShell'
-import { fsAdd, fsDel, fsUpdate, fsTransferGoal } from '../lib/firestore'
+import { fsAdd, fsTransferGoal, fsUpdateSavingsGoal, fsDeleteSavingsGoal, fsCreateSavingsGoal } from '../lib/firestore'
 import { createAccountFeedback } from '../lib/appFeedback'
 import { displayValue, fmt, formatDisplayDate, maskMoney, playTick, today } from '../lib/utils'
 import { safeScrollIntoView } from '../lib/ui'
@@ -38,6 +40,11 @@ export default function Savings({
   const [form, setForm] = useState(EMPTY_GOAL_FORM)
   const [moveState, setMoveState] = useState(null)
   const [transferBusy, setTransferBusy] = useState(false)
+  const [goalSaving, setGoalSaving] = useState(false)
+  const goalLock = useRef(false)
+  const goalAttempt = useRef(null)
+  const transferLock = useRef(false)
+  const transferAttempt = useRef(null)
 
   const handledActionTokenRef = useRef(null)
   const moveInputRefs = useRef({})
@@ -79,7 +86,7 @@ export default function Savings({
 
   async function handleSaveGoal(e) {
     if (e) e.preventDefault()
-    if (!form.name || !form.target) {
+    if (!form.name.trim() || !form.target) {
       notifyApp({ title: 'Goal needs details', message: 'Add a goal name and target amount before saving.', tone: 'warning' })
       return
     }
@@ -104,7 +111,7 @@ export default function Savings({
     }
 
     const payload = {
-      name: form.name,
+      name: form.name.trim(),
       target,
       current,
       date: form.date,
@@ -112,18 +119,21 @@ export default function Savings({
       accountBalanceLinked: Boolean(form.accountId),
     }
 
+    if (!tryBeginTransactionSubmit(goalLock)) return
+    setGoalSaving(true)
     try {
       if (editGoal) {
-        await fsUpdate(user.uid, 'goals', editGoal._id, payload)
+        await fsUpdateSavingsGoal(user.uid, editGoal._id, payload, editGoal.current)
         notifyApp({ title: 'Goal updated', message: `${form.name} saved.`, tone: 'success' })
       } else {
-        await fsAdd(user.uid, 'goals', { ...payload, pocketBalance: 0 })
+        await fsCreateSavingsGoal(user.uid, payload, getComposerSubmitId(goalAttempt, [user.uid, 'goal-create'], payload, createOfflineTransactionId))
+        goalAttempt.current = null
         notifyApp({ title: 'Goal created', message: `${form.name} added to your savings targets.`, tone: 'success' })
       }
       closeModal()
-    } catch {
-      notifyApp({ title: 'Save failed', message: 'Could not save goal.', tone: 'error' })
-    }
+    } catch (error) {
+      notifyApp({ title: 'Save failed', message: error.message || 'Could not save goal.', tone: 'error' })
+    } finally { endTransactionSubmit(goalLock); setGoalSaving(false) }
   }
 
   async function handleGoalTransfer(goal, direction, rawAmount, accountIdOverride = null) {
@@ -139,15 +149,18 @@ export default function Savings({
       return
     }
 
+    if (!tryBeginTransactionSubmit(transferLock)) return
     setTransferBusy(true)
     try {
-      await fsTransferGoal(user.uid, {
+      const payload = {
         goalId: goal._id,
         accountId,
         amount: value,
         direction,
         date: today(),
-      })
+      }
+      await fsTransferGoal(user.uid, { ...payload, operationId: getComposerSubmitId(transferAttempt, [user.uid, "goal-transfer"], payload, createOfflineTransactionId) })
+      transferAttempt.current = null
       setMoveState(null)
       notifyApp({
         title: direction === 'in' ? 'Money moved in 💰' : 'Money moved out',
@@ -163,6 +176,7 @@ export default function Savings({
         tone: 'error',
       })
     } finally {
+      endTransactionSubmit(transferLock)
       setTransferBusy(false)
     }
   }
@@ -606,8 +620,8 @@ export default function Savings({
                 <button type="button" className={sStyles.btnSecondary} onClick={closeModal}>
                   Cancel
                 </button>
-                <button type="submit" className={sStyles.btnPrimary}>
-                  {editGoal ? 'Save Changes' : 'Create Goal'}
+                <button type="submit" className={sStyles.btnPrimary} disabled={goalSaving}>
+                  {goalSaving ? 'Saving…' : editGoal ? 'Save Changes' : 'Create Goal'}
                 </button>
               </div>
           </form>

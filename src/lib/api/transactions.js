@@ -93,14 +93,14 @@ export async function fsAddTransaction(uid, col, data, accounts = [], transactio
 export async function fsMarkBillPaid(uid, bill = {}, payment = {}, accounts = []) {
   if (!uid || !bill?._id) throw new Error('Bill is required.')
 
-  const amount = Number(payment.amount || bill.amount) || 0
+  const amount = Number(payment.amount ?? bill.amount)
   const date = normalizeDate(payment.date) || today()
-  if (!amount || amount <= 0) throw new Error('Payment amount must be greater than zero.')
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Payment amount must be greater than zero.')
   if (!date) throw new Error('Payment date is required.')
 
   const period = getBillPeriodInfo(bill, payment.periodReferenceDate || today())
   if (!period.key) throw new Error('Invalid bill due weekday. Review the bill in Recurring before marking it paid.')
-  const requestedAccountId = payment.accountId || bill.accountId || ''
+  const requestedAccountId = payment.skipExpense ? '' : (payment.accountId ?? bill.accountId ?? '')
   let existingPayment = null
   if (!payment.skipExpense) {
     const expenseSnap = await getDocs(userCol(uid, 'expenses'))
@@ -113,11 +113,11 @@ export async function fsMarkBillPaid(uid, bill = {}, payment = {}, accounts = []
         && String(tx.desc || '').trim().toLowerCase() === String(bill.name || '').trim().toLowerCase()
         && Math.abs((Number(tx.amount) || 0) - amount) <= 0.01
         && normalizeDate(tx.date) === date
-        && (!requestedAccountId || !tx.accountId || tx.accountId === requestedAccountId)
+        && (tx.accountId || '') === requestedAccountId
       ))
   }
 
-  const accountId = existingPayment?.accountId || payment.accountId || bill.accountId || ''
+  const accountId = payment.skipExpense ? '' : (existingPayment?.accountId ?? requestedAccountId)
   const paidAt = Date.now()
   const billRef = doc(db, 'users', uid, 'bills', bill._id)
   const paymentId = existingPayment?._id || `bill-${encodeURIComponent(bill._id)}-${encodeURIComponent(period.key)}`
@@ -127,7 +127,7 @@ export async function fsMarkBillPaid(uid, bill = {}, payment = {}, accounts = []
   const shouldApplyBalance = Boolean(accountId && (
     paymentDate <= today() || (existingPaymentDate && existingPaymentDate <= today())
   ))
-  const accountRef = shouldApplyBalance ? getAccountRef(uid, accountId) : null
+  const accountRef = accountId ? getAccountRef(uid, accountId) : null
 
   const result = await runTransaction(db, async transaction => {
     const billSnap = await transaction.get(billRef)
@@ -149,7 +149,9 @@ export async function fsMarkBillPaid(uid, bill = {}, payment = {}, accounts = []
     }
 
     const currentPayment = paymentSnap?.exists() ? paymentSnap.data() : existingPayment
-    const paymentAccountId = currentPayment?.accountId || payment.accountId || accountId
+    if (currentPayment && (currentPayment.accountId || '') !== requestedAccountId) throw new Error('An existing payment uses another account. Review History.')
+    if (accountId && !accountSnap?.exists()) throw new Error('Selected payment account no longer exists.')
+    const paymentAccountId = currentPayment?.accountId ?? requestedAccountId
     const settledAmount = Number(currentPayment?.amount) || amount
     const settledDate = normalizeDate(currentPayment?.date) || paymentDate
     let accountBalanceApplied = Boolean(currentPayment?.accountBalanceApplied)

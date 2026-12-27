@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import {
   LEGACY_QUEUE_KEY, enqueueQueueEntry, getQueueEntries, getQueueHold,
-  isQueueStorageTrusted, setQueueStorageTrust, countPendingQueueEntries,
+  isQueueStorageTrusted, setQueueStorageTrust, countPendingQueueEntries, setQueueHold,
 } from './src/lib/offlineQueueCore.js'
 
 // Exercise the real lifecycle implementation with synthetic localStorage,
@@ -245,4 +245,40 @@ test('unreadable legacy storage is not erased during scoped sign-out', async () 
   assert.equal(localStorage.getItem(LEGACY_QUEUE_KEY), 'unreadable older data')
   assert.equal(getQueueEntries(localStorage, 'fixture-a').length, 0)
   assert.equal(getQueueEntries(localStorage, 'fixture-b').length, 1)
+})
+
+test('backup guard rejects pending, held, offline and no-lock without touching local data', async () => {
+  setup()
+  seed('fixture-a','pending')
+  let writes=0
+  const action=async()=>{writes+=1}
+  await assert.rejects(queue.withOfflineQueueBackupAction('fixture-a',action), {code:'offline/backup-pending',message:/pending records/})
+  assert.equal(getQueueEntries(localStorage,'fixture-a').length,1)
+  setup()
+  setQueueHold(localStorage,'fixture-a','destructive-incomplete')
+  await assert.rejects(queue.withOfflineQueueBackupAction('fixture-a',action), {code:'offline/backup-held',message:/paused/})
+  assert.equal(getQueueHold(localStorage,'fixture-a'),'destructive-incomplete')
+  setup()
+  localStorage.setItem(LEGACY_QUEUE_KEY,'unreadable older data')
+  await assert.rejects(queue.withOfflineQueueBackupAction('fixture-a',action),{code:'offline/backup-unknown',message:/older offline records/})
+  assert.equal(localStorage.getItem(LEGACY_QUEUE_KEY),'unreadable older data')
+  setup({locks:false})
+  await assert.rejects(queue.withOfflineQueueBackupAction('fixture-a',action),{code:'offline/backup-lock',message:/Web Locks/})
+  setup({online:false})
+  await assert.rejects(queue.withOfflineQueueBackupAction('fixture-a',action),{code:'offline/backup-connection',message:/Reconnect/})
+  assert.equal(writes,0)
+})
+test('backup guard prevents local enqueue and rechecks account after action',async()=>{
+  setup()
+  const inside=deferred(),complete=deferred()
+  const running=queue.withOfflineQueueBackupAction('fixture-a',async()=>{inside.resolve();await complete.promise;return 'backup'})
+  await inside.promise
+  await assert.rejects(queue.enqueueOfflineTransaction('fixture-a','expenses',{amount:1},'racing'),/in progress/)
+  assert.equal(queue.getOfflineDeviceStatus('fixture-a').busy,true)
+  await assert.rejects(queue.withOfflineQueueBackupAction('fixture-a',async()=>{}),{code:'offline/backup-busy'})
+  complete.resolve()
+  assert.equal(await running,'backup')
+  assert.equal(queue.getOfflineDeviceStatus('fixture-a').busy,false)
+  await assert.rejects(queue.withOfflineQueueBackupAction('fixture-a',async()=>{globalThis.fixtureUser={uid:'fixture-b'}}),{code:'offline/backup-account',message:/account changed/})
+  assert.equal(getQueueEntries(localStorage).length,0)
 })

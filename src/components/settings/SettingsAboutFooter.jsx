@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { signOut } from 'firebase/auth'
 import { auth } from '../../lib/firebase'
 import { createAccountFeedback } from '../../lib/appFeedback'
-import { getOfflineDeviceStatus, revokeOfflineDeviceTrust, resumeOfflineSync, withOfflineQueueLogout } from '../../lib/offlineQueue'
+import { withOfflineQueueLogout } from '../../lib/offlineQueue'
 import styles from '../../pages/Page.module.css'
 import settStyles from '../../pages/Settings.module.css'
 
@@ -14,18 +14,7 @@ export default function SettingsAboutFooter({ ctx }) {
   } = ctx
   const { notifyApp } = createAccountFeedback(user?.uid)
 
-  const [offlineStatus, setOfflineStatus] = useState(() => getOfflineDeviceStatus(user?.uid))
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    const refresh = () => setOfflineStatus(getOfflineDeviceStatus(user?.uid))
-    refresh()
-    window.addEventListener('storage', refresh)
-    window.addEventListener('buhay:offline-queue-changed', refresh)
-    return () => {
-      window.removeEventListener('storage', refresh)
-      window.removeEventListener('buhay:offline-queue-changed', refresh)
-    }
-  }, [user?.uid])
 
   async function runPrivacyAction(action) {
     if (busy) return
@@ -97,25 +86,6 @@ export default function SettingsAboutFooter({ ctx }) {
               </div>
             ))}
           </div>
-        </div>
-      </details>
-
-      <details className={settStyles.inlineDisclosure} style={{ marginTop: 12 }}>
-        <summary className={settStyles.inlineDisclosureSummary}>
-          <span>Offline device privacy</span>
-          <small>{offlineStatus.trusted ? 'Offline saving enabled on this browser' : 'Offline saving requires your permission'}</small>
-        </summary>
-        <div className={settStyles.inlineDisclosureBody}>
-          <p className={settStyles.subsectionCopy}>Pending offline transactions remain in this browser and are not encrypted by Buhay. Anyone with access to this browser may be able to read them. Only trust a personal device. Logging out attempts to sync pending entries and asks before discarding any remaining records.</p>
-          {!!offlineStatus.count && <p>Pending local records for this account: {offlineStatus.count}.</p>}
-          {offlineStatus.unknown && <p>Some older offline data could not be safely identified.</p>}
-          {offlineStatus.trusted && <button type="button" className={settStyles.btnExport} disabled={busy} onClick={() => runPrivacyAction(() => revokeOfflineDeviceTrust(user.uid))}>Disable future offline saving</button>}
-          {offlineStatus.held && (
-            <div>
-              <p>Offline synchronization is paused after an incomplete account cleanup. Existing pending records have been retained.</p>
-              <button type="button" className={settStyles.btnExport} disabled={busy} onClick={() => runPrivacyAction(() => resumeOfflineSync(user.uid, data?.accounts || []))}>Review and resume pending sync</button>
-            </div>
-          )}
         </div>
       </details>
 

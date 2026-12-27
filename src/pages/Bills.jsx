@@ -87,6 +87,9 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
   const [paymentBill, setPaymentBill] = useState(null)
   const [paymentForm, setPaymentForm] = useState({ amount: '', date: today(), accountId: '' })
   const [paymentSaving, setPaymentSaving] = useState(false)
+  const [billSaving, setBillSaving] = useState(false)
+  const paymentLock = useRef(false)
+  const billLock = useRef(false)
   const [showDrawer, setShowDrawer] = useState(false)
   const accounts = Array.isArray(data?.accounts) ? data.accounts : []
 
@@ -207,8 +210,11 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
       payload.dueMonth = parseInt(form.dueMonth || '0', 10)
     }
 
-    await fsAdd(user.uid, 'bills', payload)
-    setForm(createBillForm())
+    if (billLock.current) return
+    billLock.current = true; setBillSaving(true)
+    try { await fsAdd(user.uid, 'bills', payload); setForm(createBillForm()); notifyApp({title:'Bill added',message:payload.name,tone:'success'}) }
+    catch (error) { notifyApp({title:'Bill not saved',message:error.message || 'Could not save bill.',tone:'error'}) }
+    finally { billLock.current = false; setBillSaving(false) }
   }
 
   function openPayment(bill) {
@@ -229,16 +235,22 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
   async function handleMarkPaid(skipExpense = false) {
     playTick()
     if (!paymentBill) return
-    const amount = Number(paymentForm.amount) || Number(paymentBill.amount) || 0
+    const amount = Number(paymentForm.amount)
+    const settledAmount = skipExpense ? Number(paymentBill.amount) : amount
+    if (!Number.isFinite(settledAmount) || settledAmount <= 0) {
+      notifyApp({ title: 'Check payment amount', message: 'Enter a valid amount greater than zero.', tone: 'warning' }); return
+    }
+    if (paymentLock.current) return
     if (!paymentForm.date) {
       notifyApp({ title: 'Payment date needed', message: 'Choose the date this bill was paid.', tone: 'warning' })
       return
     }
 
+    paymentLock.current = true
     setPaymentSaving(true)
     try {
       await fsMarkBillPaid(user.uid, paymentBill, {
-        amount: amount > 0 ? amount : 1,
+        amount: settledAmount,
         date: paymentForm.date,
         accountId: skipExpense ? '' : paymentForm.accountId,
         skipExpense,
@@ -254,8 +266,9 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
       closePayment()
     } catch (err) {
       console.error(err)
-      notifyApp({ title: 'Payment not saved', message: 'Could not save this payment right now. Check your connection and try again.', tone: 'error' })
+      notifyApp({ title: 'Payment not saved', message: err.message || 'Could not save this payment right now. Check your connection and try again.', tone: 'error' })
     } finally {
+      paymentLock.current = false
       setPaymentSaving(false)
     }
   }
@@ -518,7 +531,7 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
                 <input ref={billNameInputRef} placeholder="e.g. Meralco" value={form.name} onChange={e => handleNameChange(e.target.value)} />
               </div>
               <div className={styles.formGroup}>
-                <label>Amount ({s})</label>
+                <label htmlFor="bill-payment-amount">Amount ({s})</label>
                 <input type="number" min="0" placeholder="0.00" value={form.amount} onChange={e => set('amount', e.target.value)} />
               </div>
               <div className={styles.formGroup}>
@@ -598,7 +611,7 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
             </div>
             <div className={bStyles.drawerFooter}>
               <button className={styles.btnGhost} onClick={() => setShowDrawer(false)} style={{ flex: 1 }}>Cancel</button>
-              <button className={styles.btnAdd} onClick={handleAdd} style={{ flex: 2, margin: 0 }}>Add Bill</button>
+              <button className={styles.btnAdd} onClick={handleAdd} disabled={billSaving} style={{ flex: 2, margin: 0 }}>{billSaving ? "Saving…" : "Add Bill"}</button>
             </div>
         </ModalShell>
       )}
@@ -631,6 +644,7 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
               <div className={styles.formGroup}>
                 <label>Amount ({s})</label>
                 <input
+                  id="bill-payment-amount"
                   type="number"
                   min="0"
                   value={paymentForm.amount}
@@ -638,12 +652,13 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
                 />
               </div>
               <div className={styles.formGroup}>
-                <label>Payment date</label>
+                <label htmlFor="bill-payment-date">Payment date</label>
                 <div className={styles.dateFieldWrap}>
                   <div className={styles.dateFieldDisplay}>
                     {paymentForm.date ? formatDisplayDate(paymentForm.date) : 'Choose date'}
                   </div>
                   <input
+                    id="bill-payment-date"
                     type="date"
                     className={styles.dateFieldNative}
                     value={paymentForm.date}
@@ -653,8 +668,8 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
                 <div className={styles.helper}>Due for this period: {formatDisplayDate(paymentPeriod?.dueDate)}</div>
               </div>
               <div className={styles.formGroup}>
-                <label>Pay from account</label>
-                <select
+                <label htmlFor="bill-payment-account">Pay from account</label>
+                <select id="bill-payment-account"
                   value={paymentForm.accountId}
                   onChange={event => setPaymentForm(current => ({ ...current, accountId: event.target.value }))}
                 >
@@ -682,7 +697,7 @@ export default function Bills({ user, data, symbol, privacyMode = false, billPay
                   ✓ Already paid
                 </button>
                 <button type="button" className={styles.btnAdd} style={{ width: 'auto', padding: '0 20px' }} onClick={() => handleMarkPaid(false)} disabled={paymentSaving}>
-                  {paymentSaving ? 'Saving...' : 'Deduct & Save Expense'}
+                  {paymentSaving ? 'Saving...' : paymentForm.accountId ? 'Deduct & Save Expense' : 'Record expense only'}
                 </button>
               </div>
         </ModalShell>

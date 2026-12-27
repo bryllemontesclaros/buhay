@@ -1,0 +1,26 @@
+name: Verify Buhay
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:ledger
+      - run: npm run test:navigation
+      - run: npm run test:integrity
+      - run: npm run test:security
+      - run: npm run test:ux
+      - run: npm run build
+      - run: npm run test:pwa
+      - run: npm audit --omit=dev
+      - run: npm audit

@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import BrandLogo from '../components/BrandLogo'
 import { signOut } from 'firebase/auth'
@@ -28,6 +28,7 @@ import { ChangelogModal } from '../components/modals/ChangelogModal'
 import { LATEST_RELEASE } from '../releaseNotes'
 import Recurring from './Recurring'
 import { Button } from '../components/ui/Button'
+import ModalShell from '../components/ui/ModalShell'
 import {
   findPresetByLabel,
   getDefaultTransactionDraft,
@@ -37,22 +38,10 @@ import {
 import { consumeStartSpaceIntent } from '../lib/startIntent'
 import { useTheme } from '../lib/theme.jsx'
 import NotificationBell from '../components/NotificationBell'
+import OfflineSyncNotice from '../components/OfflineSyncNotice'
 import GuidedTour from '../components/GuidedTour'
 import { triggerHaptic, playHapticTick } from '../lib/gestures'
 import styles from './AppShell.module.css'
-
-function safeLazy(importFn) {
-  return lazy(() => {
-    return importFn().catch(error => {
-      console.warn('Failed to load dynamic chunk, reloading...', error)
-      if (typeof window !== 'undefined') {
-        window.location.reload()
-      }
-      return { default: () => null }
-    })
-  })
-}
-
 
 class PageErrorBoundary extends Component {
   constructor(props) {
@@ -117,15 +106,7 @@ class PageErrorBoundary extends Component {
           <button
             type="button"
             onClick={() => {
-              if (typeof window !== 'undefined') {
-                if ('caches' in window) {
-                  caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k)))).finally(() => {
-                    window.location.reload()
-                  })
-                } else {
-                  window.location.reload()
-                }
-              }
+              if (window.confirm('Reload Buhay? Save or finish any work first.')) window.location.reload()
             }}
             style={{
               minHeight: 44,
@@ -342,6 +323,7 @@ export default function AppShell({ user, deletionRecovery = 'idle' }) {
   const [verifyBannerMsg, setVerifyBannerMsg] = useState({ text: '', ok: false })
   const [verifySending, setVerifySending] = useState(false)
   const quickAddFocusProxyRef = useRef(null)
+  const quickAddReturnFocusRef = useRef(null)
   const [syncIssue, setSyncIssue] = useState(null)
   const logoutBusyRef = useRef(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
@@ -590,17 +572,6 @@ export default function AppShell({ user, deletionRecovery = 'idle' }) {
   }
 
   useEffect(() => {
-    function handleKeydown(event) {
-      if (event.key !== 'Escape') return
-      setMobileNavMenuOpen(false)
-      setQuickAddSheet(current => current.open ? { ...current, open: false } : current)
-    }
-
-    window.addEventListener('keydown', handleKeydown)
-    return () => window.removeEventListener('keydown', handleKeydown)
-  }, [])
-
-  useEffect(() => {
     setMobileNavMenuOpen(false)
     if (page !== 'calendar') setCalendarQuickAddDate('')
   }, [page])
@@ -838,39 +809,12 @@ export default function AppShell({ user, deletionRecovery = 'idle' }) {
   const isMorePage = financeMoreNav.some(item => item.id === page)
 
   useEffect(() => {
-    if (!mobileNavMenuOpen) return undefined
-    mobileMoreLastFocusRef.current = document.activeElement
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const sheet = mobileMoreSheetRef.current
-    const focusable = sheet ? sheet.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') : []
-    if (focusable.length) focusable[0].focus()
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        setMobileNavMenuOpen(false)
-      }
-      if (event.key !== 'Tab' || !sheet) return
-      const nodes = Array.from(sheet.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
-      if (!nodes.length) return
-      const first = nodes[0]
-      const last = nodes[nodes.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = previousOverflow
-      if (mobileMoreLastFocusRef.current && typeof mobileMoreLastFocusRef.current.focus === 'function') {
-        mobileMoreLastFocusRef.current.focus()
-      }
-    }
+    if (!mobileNavMenuOpen) return
+    const media = window.matchMedia('(min-width: 761px)')
+    const closeDesktop = () => { if (media.matches) setMobileNavMenuOpen(false) }
+    media.addEventListener('change', closeDesktop)
+    closeDesktop()
+    return () => media.removeEventListener('change', closeDesktop)
   }, [mobileNavMenuOpen])
   const shouldHideBottomNav = mobileNavMenuOpen || quickAddSheet.open
   const isBottomNavItemActive = item => (
@@ -1000,12 +944,14 @@ export default function AppShell({ user, deletionRecovery = 'idle' }) {
 
 
 
-  function toggleMobileNavMenu() {
+  function toggleMobileNavMenu(event) {
+    mobileMoreLastFocusRef.current = event?.currentTarget || document.activeElement
     setMobileNavMenuOpen(current => !current)
   }
 
-  function openQuickAdd(type) {
+  function openQuickAdd(type, trigger) {
     setMobileNavMenuOpen(false)
+    quickAddReturnFocusRef.current = trigger || document.activeElement
     quickAddFocusProxyRef.current?.focus()
     flushSync(() => {
       setQuickAddSheet({ open: true, mode: 'manual', type, initialEntry: null })
@@ -1252,7 +1198,7 @@ export default function AppShell({ user, deletionRecovery = 'idle' }) {
             <button
               type="button"
               className={styles.topBarQuickAdd}
-              onClick={() => openQuickAdd('expense')}
+              onClick={event => openQuickAdd('expense', event.currentTarget)}
               aria-label="Quick add transaction"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1305,6 +1251,7 @@ export default function AppShell({ user, deletionRecovery = 'idle' }) {
               <NotificationBell data={data} profile={profile} privacyMode={privacyMode} onAction={handleNotificationAction} space={activeSpace} />
           </div>
         </header>
+        {!deletionOnly && <OfflineSyncNotice key={user.uid} uid={user.uid} onOpenSettings={() => setIsSettingsOpen(true)} />}
         {syncIssue && (
           <div className={styles.syncBannerWrap}>
             <div className={styles.syncBanner} role="alert">
@@ -1365,6 +1312,7 @@ export default function AppShell({ user, deletionRecovery = 'idle' }) {
       </div>
       <QuickAddModal
         quickAddSheet={quickAddSheet}
+        returnFocusRef={quickAddReturnFocusRef}
         closeQuickAdd={closeQuickAdd}
         quickAddDialogLabel={quickAddDialogLabel}
         user={user}
@@ -1397,22 +1345,10 @@ export default function AppShell({ user, deletionRecovery = 'idle' }) {
           </div>
         </>
       )}
-      {mobileNavMenuOpen && (
-        <>
-          <button
-            type="button"
-            className={styles.mobileNavBackdrop}
-            onClick={() => setMobileNavMenuOpen(false)}
-            aria-label="Close more pages"
-          />
-          <div
-            ref={mobileMoreSheetRef}
-            className={styles.mobileNavSheet}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="mobile-more-title"
-            aria-describedby="mobile-more-description"
-          >
+      <ModalShell isOpen={mobileNavMenuOpen} onClose={() => setMobileNavMenuOpen(false)}
+        title="More" titleId="mobile-more-title" ariaDescribedBy="mobile-more-description"
+        overlayClassName={styles.mobileNavBackdrop} className={styles.mobileNavSheet}
+        panelRef={mobileMoreSheetRef} returnFocusRef={mobileMoreLastFocusRef}>
             <div className="srOnly" id="mobile-more-description">Extra app pages and tools.</div>
             <div className={styles.mobileNavSheetHandle} aria-hidden="true" />
             <div className={styles.mobileNavSheetHeader}>
@@ -1458,14 +1394,12 @@ export default function AppShell({ user, deletionRecovery = 'idle' }) {
                 </section>
               ))}
             </div>
-          </div>
-        </>
-      )}
-      <nav className={`${styles.bottomNav} ${shouldHideBottomNav ? styles.bottomNavHidden : ''}`} aria-label="Primary navigation">
+      </ModalShell>
+      <nav className={`${styles.bottomNav} ${shouldHideBottomNav ? styles.bottomNavHidden : ''}`} aria-label="Primary navigation" aria-hidden={shouldHideBottomNav || undefined} inert={shouldHideBottomNav ? '' : undefined}>
         {bottomNav.slice(0, 2).map(n => (
           <button
             key={`${n.space}-${n.id}`}
-            type="button"
+            type="button" tabIndex={shouldHideBottomNav ? -1 : undefined}
             id={`${n.space}-nav-${n.id}`}
             className={`${styles.bottomNavItem} ${isBottomNavItemActive(n) ? styles.active : ''}`}
             onClick={() => handleBottomNavSelect(n)}
@@ -1477,9 +1411,9 @@ export default function AppShell({ user, deletionRecovery = 'idle' }) {
           </button>
         ))}
         <button
-          type="button"
+          type="button" tabIndex={shouldHideBottomNav ? -1 : undefined}
           className={styles.bottomNavQuickAdd}
-          onClick={() => openQuickAdd('expense')}
+          onClick={event => openQuickAdd('expense', event.currentTarget)}
           aria-label="Quick add transaction"
           title="Quick add"
         >
@@ -1491,7 +1425,7 @@ export default function AppShell({ user, deletionRecovery = 'idle' }) {
         {bottomNav.slice(2, 3).map(n => (
           <button
             key={`${n.space}-${n.id}`}
-            type="button"
+            type="button" tabIndex={shouldHideBottomNav ? -1 : undefined}
             id={`${n.space}-nav-${n.id}`}
             className={`${styles.bottomNavItem} ${isBottomNavItemActive(n) ? styles.active : ''}`}
             onClick={() => handleBottomNavSelect(n)}
@@ -1504,7 +1438,7 @@ export default function AppShell({ user, deletionRecovery = 'idle' }) {
         ))}
         {!!mobileMoreNav.length && (
           <button
-          type="button"
+          type="button" tabIndex={shouldHideBottomNav ? -1 : undefined}
           className={`${styles.bottomNavItem} ${(isMorePage || mobileNavMenuOpen) ? styles.active : ''}`}
           onClick={toggleMobileNavMenu}
           aria-expanded={mobileNavMenuOpen}
